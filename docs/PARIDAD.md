@@ -1582,8 +1582,6 @@ incluidos offsets relativos.
 
 | Área | Tarea y prueba de aceptación |
 | --- | --- |
-| Trenes | [#619 Comprobar el primer paso después de invertir al final de vía](https://github.com/cavazquez/openttdrs/issues/619) |
-| Trenes | [#620 Invertir sin intercambiar posiciones cuando hay motor en la cola](https://github.com/cavazquez/openttdrs/issues/620) |
 | Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
 
 ### Jugabilidad y fluidez
@@ -1594,9 +1592,7 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 
 | Área | Tarea y prueba de aceptación |
 | --- | --- |
-| Medición | [#631 Medir de la pulsación F1 al primer cuadro que indica pausa](https://github.com/cavazquez/openttdrs/issues/631) |
 | Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
-| Simulación | [#633 Mantener el ritmo de la partida a velocidad normal cuando baja el refresco](https://github.com/cavazquez/openttdrs/issues/633) |
 | Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
 | Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
 | Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
@@ -1691,6 +1687,54 @@ escenarios controlados. Los datos de entrada se limitan a estas geometrías.
 | Puentes | [#625 Controlar la altura al colocar un depósito ferroviario bajo un puente](https://github.com/cavazquez/openttdrs/issues/625) |
 | NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
 | Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
+
+### Inversión de trenes y reloj de simulación en 16.0
+
+La traza se genera con `python3 scripts/train_reversal_16.py --binary /ruta/a/openttd`
+tras aplicar `patches/openttd-16.0-train/passes.patch` mediante
+`git apply --unidiff-zero` a la referencia 16.0 y recompilarla. Las partidas
+derivan del SAV v362 con un extremo recto y una señal de reserva de sentido único.
+El registro guarda paso, avance, velocidad, fracción, ID y sentido del frente,
+las tuplas de ID, x, y y orientación de cada unidad y las reservas del mapa.
+
+- #619. Al invertir con vagón en cola, los centros 739 y 747 pasan a 747 y 739.
+  La reserva sigue en (46, 37), vía X. El primer paso anula el avance y el
+  segundo termina en 1. La comparación de nueve ticks incluye la salida de la
+  señal ya ocupada. No habilita entrar a contramano desde otra casilla.
+- #620. Con dos motores el frente pasa de la unidad 2 a la 28. Los centros
+  permanecen en 739, 747 y 755, con orientación 1 y sentido de marcha 5.
+  En el tick 9 las tres unidades se desplazan un píxel hacia
+  la derecha. La inversión manual doble recupera el sentido inicial. Esta
+  prueba cubre vía recta y no certifica persistencia ni todas las geometrías.
+
+Las pruebas `train_passes_` comparan el estado inicial, ambos pasos de inversión
+y cada fin de tick en modo normal y con perfilado. Una tercera prueba usa la
+partida sin editar y coteja los 500 ticks contra 16.0, incluidas las reservas
+del andén. Se conserva la traza histórica de 15.3. El primer cambio se da en
+el tick 146 del recorrido, cuando el avance pasa de 13 a 1.
+
+#633. La prueba del reloj con el mismo SAV, centro y zoom a 640 × 480 registra
+tres series de 60 segundos por motor con cada límite, tras cinco segundos de
+calentamiento. La diferencia máxima de ticks es 0,045 % y no hay saltos.
+En la serie sin carga de compilación, los dos motores cumplieron el objetivo de dibujo. Las iteraciones
+de dibujo y las actualizaciones de X11 se documentan por separado en
+[la comparación de jugabilidad](parity/jugabilidad-16.md#reloj-en-partida-real).
+
+| Área | Criterio verificado |
+| --- | --- |
+| Trenes | [#619 Comprobar el primer paso después de invertir al final de vía](https://github.com/cavazquez/openttdrs/issues/619) |
+| Trenes | [#620 Invertir sin intercambiar posiciones cuando hay motor en la cola](https://github.com/cavazquez/openttdrs/issues/620) |
+| Simulación | [#633 Mantener el ritmo de la partida a velocidad normal cuando baja el refresco](https://github.com/cavazquez/openttdrs/issues/633) |
+
+### Pausa visible en la partida pequeña
+
+La [serie de F1](parity/jugabilidad-16.md#pausa-en-la-partida-pequeña)
+cubre 20 entradas por motor y dos controles negativos. La diferencia del
+percentil 95 fue de 13,63 ms. La pausa con toda la flota sigue en #646.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Medición | [#631 Medir de la pulsación F1 al primer cuadro que indica pausa](https://github.com/cavazquez/openttdrs/issues/631) |
 
 ### Registro técnico de los padres retirados
 

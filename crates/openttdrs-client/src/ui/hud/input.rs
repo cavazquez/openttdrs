@@ -9,7 +9,7 @@ use crate::ui::toolbar::build_input::cancel_placement;
 use crate::ui::toolbar::{DragBuildState, ToolbarState, toolbar_group_for_action};
 use crate::ui::{BuildMenuAction, UiToolState};
 
-/// **P** alterna pausa del tick de simulacion (`GameState::step`).
+/// **F1** alterna pausa del tick de simulacion (`GameState::step`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_pause_toggle(
     hotkeys: Res<UiHotkeys>,

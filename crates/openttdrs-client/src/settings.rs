@@ -548,7 +548,10 @@ fn apply_window_resolution_from_preferences(
     if *applied || !hydrated.0 {
         return;
     }
-    if crate::bevy_app::visual_capture_requested() {
+    if crate::bevy_app::visual_capture_requested()
+        || (std::env::var_os("OPENTTDRS_CLOCK_HZ").is_some()
+            && crate::bevy_app::capture_window_resolution().is_some())
+    {
         *applied = true;
         return;
     }

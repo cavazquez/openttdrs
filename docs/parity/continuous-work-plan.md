@@ -132,8 +132,8 @@ Las [verificaciones completadas](../PARIDAD.md#verificaciones-de-simulación-y-p
 del primer bloque incluyen la traza de árboles, el suelo áspero, la fiabilidad,
 el pago de carbón, el alcance de aviones y los campos de los SAV.
 
-1. Verificar las dos inversiones ferroviarias (#619–#620).
-2. Verificar la catenaria de tranvía en las rampas de puente (#626).
+Las [inversiones y el reloj](../PARIDAD.md#inversión-de-trenes-y-reloj-de-simulación-en-160)
+se verificaron frente a 16.0. Queda la catenaria de tranvía en rampas de puente (#626).
 
 Las pruebas de adelantamiento, barcos, despeje de depósitos, estaciones de la
 ciudad y creación de carpetas se detallan en el
@@ -143,7 +143,7 @@ En [jugabilidad](jugabilidad-16.md), el orden propuesto prioriza las partidas
 con muchos vehículos. Los casos de cámara y selección pueden probarse en pausa
 mientras se prepara la medición de tiempos.
 
-1. Calibrar la respuesta visible (#631), medir tirones con la flota completa (#632) y aislar la velocidad del reloj de simulación (#633).
+1. Usar la calibración de F1 de la partida pequeña (#631) para medir tirones con la flota completa (#632).
 2. Repetir la pausa (#646), la apertura de la lista de trenes (#644) y el guardado en marcha (#647) en Kale.
 3. Comprobar arrastre, flechas y zoom (#634–#636), seguimiento del tren (#637–#638) y movimiento de ventanas (#645).
 4. Construir y cancelar vías (#639–#641), seleccionar un tren y asignar una estación (#642–#643).

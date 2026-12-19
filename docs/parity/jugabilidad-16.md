@@ -1,7 +1,7 @@
 # Jugabilidad y fluidez frente a OpenTTD 16.0
 
 **Estado al 19 de diciembre de 2026** · Plan de pruebas. Las
-[17 tareas abiertas](../PARIDAD.md#jugabilidad-y-fluidez) tienen criterios
+[tareas activas](../PARIDAD.md#jugabilidad-y-fluidez) tienen criterios
 individuales. Los márgenes de tiempo y posición son propuestas iniciales
 para contrastar con la variación del propio OpenTTD. Queda pendiente medirlos.
 
@@ -11,6 +11,8 @@ sea de 30 FPS, pueden aparecer cuadros muy largos, un clic perdido o una
 simulación que se atrasa. Cada efecto se comprueba por separado.
 
 ## Primer resultado del reloj del port
+
+Diagnóstico previo a la corrección de #633.
 
 La [prueba aislada de #633](../../crates/openttdrs-client/src/simulation.rs)
 ejecuta los dos sistemas que configuran el tiempo de Bevy y cuenta las
@@ -23,15 +25,76 @@ sin dibujar ni simular el mundo. El reloj se inicializa antes de contar.
 | 60 | 60 s | 2.222 |
 | 120 | 60 s | 2.222 |
 
-Con un límite de 27 ms por actualización, a 30 Hz se pierden 11,4 s de
-tiempo virtual por minuto. El diagnóstico comprueba el ritmo a 60 y 120 Hz
-y permite que el caso de 30 Hz mejore. Para cerrar
-[#633](https://github.com/cavazquez/openttdrs/issues/633) falta medir
-las presentaciones y los ticks del juego real y comparar con el original.
-La frecuencia de actualización puede diferir de la de presentación.
+El límite anterior de 27 ms por actualización perdía 11,4 segundos de tiempo
+virtual por minuto a 30 Hz. A velocidad normal sin red, el cliente puede
+recuperar hasta cinco intervalos. El humo del tren consume los números
+aleatorios una vez por paso de simulación, aunque se agrupen pasos en el mismo
+cuadro. La prueba actual exige 2.222 pasos a las tres frecuencias.
+
+## Reloj en partida real
+
+El [registro de #633](traces/clock-16.json) conserva las huellas de los
+binarios, del SAV y de las [doce series originales](traces/clock-16-raw.json.xz).
+Se usaron Xvfb, Vulkan por software (Mesa llvmpipe), la vista normal de
+640 × 480 y la misma partida pequeña en marcha. Se alternó el orden de los
+motores entre repeticiones, sin entradas. Cada serie descarta cinco segundos
+y mide los 60 siguientes. El reloj monotónico de cada proceso mide su propia
+ventana. Una diferencia de un tick cabe en la fase de los extremos.
+
+| Límite | Ticks OpenTTD | Ticks del port | Dibujos OpenTTD | Dibujos del port | Cambios X11 OpenTTD | Cambios X11 del port |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 Hz | 2222, 2223, 2223 | 2222, 2223, 2222 | 1800 | 1800 | 1564 | 1800 |
+| 60 Hz | 2223 en las tres | 2222, 2222, 2223 | 3600 | 3600 | 1897, 1895, 1895 | 3600, 3600, 3599 |
+
+En esta serie cada motor mantuvo su tasa de actualización. El desvío máximo
+de la simulación fue 0,045 %, dentro del 1 % solicitado. No se omitió ningún
+tick. XDamage cuenta las actualizaciones de la ventana en el servidor X.
+Un cuadro puede modificar varios rectángulos o ninguno. Estos datos no miden
+el barrido del monitor. Las series se tomaron antes de pasar la espera del
+instrumento al bucle de eventos de la ventana para la medición de F1.
+
+Para reproducir, aplicar `patches/openttd-16.0-clock/clock.patch` con
+`git apply --unidiff-zero` a una copia de 16.0 y compilar el original con
+SDL y el cliente con el perfil ci. Usar OpenGFX en ambos.
 
 ```sh
 cargo test -p openttdrs-client --bin openttdrs-client --profile ci --locked normal_speed_fixed_steps_by_update_rate -- --nocapture
+xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" python3 scripts/compare_game_clock.py --native /ruta/a/openttd --client target/ci/openttdrs-client --out /tmp/reloj
+```
+
+Para exigir además el objetivo de dibujo usar `--require-draw-target`.
+El archivo comprimido contiene un objeto con nombre de archivo y texto de cada
+serie. Extraer las entradas junto a `clock.json` permite repetir el análisis
+con `--replay DIRECTORIO` y los mismos binarios.
+
+## Pausa en la partida pequeña
+
+El [registro de F1](traces/pause-16.json) conserva los 20 intentos por motor
+en el mismo Xvfb a 640 × 480 y 30 Hz, con el SAV del reloj y zoom normal.
+Se usaron OpenTTD 16.0 con el parche del reloj y un cliente compilado
+en modo release. La entrada se inyecta con XTest. Se detectan las letras del
+indicador de pausa en la imagen visible de la ventana raíz. Los dos instantes
+usan el mismo reloj monotónico de 1 ns. El mayor intervalo de muestreo al
+detectar una transición fue 1,23 ms en el original y 1,35 ms en el port.
+
+| Motor | Mediana | p95 | Máximo | Entradas perdidas | Duplicadas |
+| --- | --- | --- | --- | --- | --- |
+| OpenTTD | 18,21 ms | 31,63 ms | 31,79 ms | 0 | 0 |
+| Port | 31,29 ms | 45,25 ms | 46,27 ms | 0 | 0 |
+
+La diferencia de p95 es 13,63 ms. La primera diferencia de período se da en
+la entrada 2, visible en el primero en OpenTTD y en el segundo en el port.
+Al reproducir las muestras con la respuesta retenida un período, la sonda
+detectó 36,96 y 36,88 ms de retraso mediano, incluido el intervalo de muestreo
+durante la pausa. También rechazó las 40 secuencias sin respuesta.
+F1 se procesa antes del paso de simulación. La combinación de ayuda queda
+separada de la pausa. Kale se evalúa por separado en #646.
+
+Para repetir la prueba con NumPy y las bibliotecas de X11, XDamage y XTest
+instaladas, ejecutar en una pantalla virtual dedicada.
+
+```sh
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_pause.py --native /ruta/a/openttd --client target/release/openttdrs-client --out /tmp/pausa.json
 ```
 
 ## Cómo preparar una comparación

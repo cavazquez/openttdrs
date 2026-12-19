@@ -1,7 +1,7 @@
 //! Humo/chispas de locomotoras (`EV_STEAM_SMOKE`, `EV_DIESEL_SMOKE`, `EV_ELECTRIC_SPARK`).
 //!
-//! El avance usa ticks de simulación. La decisión todavía se evalúa en Update
-//! sobre el último tick observado; recuperar ticks omitidos queda pendiente.
+//! En partida local cada tick decide emisiones, RNG y callbacks antes del siguiente
+//! paso. Los pares de red conservan su ruta de actualización por AdvanceTicks.
 
 use bevy::prelude::*;
 
@@ -13,7 +13,7 @@ use openttdrs_core::{
 };
 
 use crate::audio::{PlayWorldSfx, play_vehicle_event_sound_with_default};
-use crate::bevy_app::UpdateSet;
+use crate::bevy_app::{FixedUpdateSet, UpdateSet};
 use crate::iso::{road_vehicle_tile_anchor, tile_slope_and_min_z, wang_hash};
 use crate::render::effect_vehicle::{EffectSpriteSet, EffectVehicleFrames, apply_effect_frame};
 use crate::render::viewport_sort::ParentSpriteBounds;
@@ -22,8 +22,10 @@ use crate::render::{
     vehicles::vehicle_draw_anchor_from_pose, viewport_insertion_key, viewport_source_depth,
 };
 use crate::settings::ClientPreferences;
-use crate::simulation::SimClock;
-use crate::state::{ClientScreen, SimWorld};
+use crate::simulation::{
+    SimClock, cargo_routing_ready, offline_simulation, simulation_step_allowed,
+};
+use crate::state::{ClientScreen, SimRunState, SimWorld};
 use crate::ui::SimHudControls;
 
 const MAX_TRAIN_SMOKE_EFFECTS: usize = 48;
@@ -38,10 +40,23 @@ impl Plugin for TrainSmokePlugin {
         app.init_resource::<TrainSmokeSpawnClock>()
             .init_resource::<TrainSmokeSortSequence>()
             .add_systems(
+                FixedUpdate,
+                (spawn_train_smoke, animate_train_smoke)
+                    .chain()
+                    .after(FixedUpdateSet::Sim)
+                    .before(FixedUpdateSet::Events)
+                    .run_if(offline_simulation)
+                    .run_if(in_state(ClientScreen::InGame).and_then(in_state(SimRunState::Running)))
+                    .run_if(simulation_step_allowed)
+                    .run_if(cargo_routing_ready)
+                    .run_if(palette_animations_should_run),
+            )
+            .add_systems(
                 Update,
                 (spawn_train_smoke, animate_train_smoke)
                     .chain()
                     .in_set(UpdateSet::Visuals)
+                    .run_if(not(offline_simulation))
                     .run_if(in_state(ClientScreen::InGame))
                     .run_if(palette_animations_should_run),
             );
@@ -945,6 +960,7 @@ fn full_vehicle_visual_effect_context(
 fn spawn_train_smoke(
     mut sim: ResMut<SimWorld>,
     sim_clock: Res<SimClock>,
+    net: Option<Res<crate::network::NetworkRuntime>>,
     prefs: Res<ClientPreferences>,
     hud: Res<SimHudControls>,
     frames: Res<EffectVehicleFrames>,
@@ -962,6 +978,12 @@ fn spawn_train_smoke(
         return;
     }
     spawn_clock.last_tick = Some(tick);
+    // No usar la interpolación del cuadro anterior como origen del tick fijo.
+    let tick_alpha = if offline_simulation(net) {
+        0.0
+    } else {
+        sim_clock.tick_alpha
+    };
 
     let _measurement = crate::performance::measure(crate::performance::Phase::Effects);
 
@@ -1033,7 +1055,7 @@ fn spawn_train_smoke(
             let Some(advanced) = advanced else {
                 continue;
             };
-            let pose = extrapolate_vehicle_pose(vehicle, sim_clock.tick_alpha);
+            let pose = extrapolate_vehicle_pose(vehicle, tick_alpha);
             let mut emitted = false;
             for spawn in advanced.spawns.iter().take(usize::from(advanced.count)) {
                 let Some(set_kind) = advanced_effect_set(spawn.effect_type) else {
@@ -1114,7 +1136,7 @@ fn spawn_train_smoke(
         if active_count >= MAX_TRAIN_SMOKE_EFFECTS {
             continue;
         }
-        let pose = extrapolate_vehicle_pose(vehicle, sim_clock.tick_alpha);
+        let pose = extrapolate_vehicle_pose(vehicle, tick_alpha);
         let origin = train_smoke_world_position(
             vehicle,
             map,
@@ -2464,6 +2486,94 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 97);
+    }
+
+    #[test]
+    fn diesel_consumes_the_same_random_words_on_two_ticks_in_one_frame() {
+        use crate::render::AtlasSprite;
+        use bevy::time::{TimePlugin, TimeUpdateStrategy};
+        use openttdrs_core::linkgraph_parity::Randomizer;
+        use std::time::Duration;
+
+        fn run(deltas: &[u64]) -> ([u32; 2], u8) {
+            let mut state = GameState::from_map(Map::new_flat(4, 4, 0));
+            state.random = Randomizer::new(1);
+            let mut engine = openttdrs_core::engine_by_id(ENGINE_TRAIN_KIRBY)
+                .expect("Kirby")
+                .clone();
+            engine.visual_effect = 0x28;
+            state.engine_catalog = vec![engine];
+            let mut vehicle = running_train(ENGINE_TRAIN_KIRBY);
+            vehicle.cached_max_speed = 160;
+            vehicle.cached_power_hp = 2048;
+            vehicle.cached_weight_t = 1024;
+            state.vehicles.push(vehicle);
+            let make_frame = |index| AtlasSprite {
+                image: Handle::default(),
+                atlas: TextureAtlas {
+                    layout: Handle::default(),
+                    index,
+                },
+                size: Vec2::splat(16.0),
+            };
+            let mut app = App::new();
+            app.add_plugins((TimePlugin, TrainSmokePlugin))
+                .insert_resource(Time::<Fixed>::from_duration(Duration::from_millis(27)))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
+                .insert_resource(State::new(ClientScreen::InGame))
+                .insert_resource(State::new(SimRunState::Running))
+                .insert_resource(crate::simulation::CargoRoutingReady(true))
+                .insert_resource(SimWorld {
+                    state,
+                    loaded_file: false,
+                    ottdmap_extras: None,
+                })
+                .insert_resource(EffectVehicleFrames {
+                    steam: (0..5).map(make_frame).collect(),
+                    diesel: (100..106).map(make_frame).collect(),
+                    electric_spark: Vec::new(),
+                    explosion_large: Vec::new(),
+                    breakdown: Vec::new(),
+                    aircraft_smoke: Vec::new(),
+                })
+                .insert_resource(ClientPreferences {
+                    full_animation: true,
+                    smoke_amount: 2,
+                    ..default()
+                })
+                .insert_resource(SimHudControls {
+                    sound_vehicle: false,
+                    ..default()
+                })
+                .init_resource::<SimClock>()
+                .add_message::<PlayWorldSfx>()
+                .add_systems(
+                    FixedUpdate,
+                    (|mut sim: ResMut<SimWorld>| {
+                        sim.state.tick.advance();
+                        sim.state.vehicles[0].newgrf_tick_counter += 1;
+                    })
+                    .in_set(FixedUpdateSet::Sim),
+                );
+            app.update();
+            for &delta in deltas {
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                    delta,
+                )));
+                app.update();
+            }
+            (
+                app.world().resource::<SimWorld>().state.random.state,
+                app.world().resource::<TrainSmokeSortSequence>().0,
+            )
+        }
+
+        let mut expected = Randomizer::new(1);
+        let _ = expected.next();
+        let _ = expected.next();
+        let separate = run(&[27, 27]);
+        assert_eq!(separate.0, expected.state);
+        assert_eq!(run(&[54, 0]), separate);
     }
 
     #[test]

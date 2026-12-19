@@ -1,0 +1,1052 @@
+{
+  "save": "mvp_openttd_rich.sav",
+  "sha256": "9461411d07d4c4b770a7e79ea599465db26820c5930592191a4eb584a31383de",
+  "resolution": [
+    640,
+    480
+  ],
+  "hz": 30,
+  "clock": "monotonic_ns",
+  "resolution_ns": 1.0,
+  "passed": true,
+  "native": {
+    "sha256": "7fc23ba3da6337d7fb147675a098c20c8de169e3c8bd5cd94cac335c6cc74b6c",
+    "version": "16.0",
+    "samples": [
+      {
+        "id": 1,
+        "keydown_ns": 12533225397796,
+        "visible_ns": 12533242848747,
+        "latency_ms": 17.450951,
+        "sample_interval_ns": 1095086,
+        "delayed_ns": 12533280152895,
+        "visible_period": 1,
+        "prior_tick": 12438,
+        "paused_tick": 12439,
+        "observed_ms": 90.890132,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 2,
+        "keydown_ns": 12533539053773,
+        "visible_ns": 12533543388741,
+        "latency_ms": 4.334968,
+        "sample_interval_ns": 1092000,
+        "delayed_ns": 12533580312952,
+        "visible_period": 1,
+        "prior_tick": 12446,
+        "paused_tick": 12446,
+        "observed_ms": 90.158422,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 3,
+        "keydown_ns": 12533845878691,
+        "visible_ns": 12533877667735,
+        "latency_ms": 31.789044,
+        "sample_interval_ns": 1107939,
+        "delayed_ns": 12533914953098,
+        "visible_period": 1,
+        "prior_tick": 12453,
+        "paused_tick": 12455,
+        "observed_ms": 91.231707,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 4,
+        "keydown_ns": 12534187329777,
+        "visible_ns": 12534210415583,
+        "latency_ms": 23.085806,
+        "sample_interval_ns": 1121966,
+        "delayed_ns": 12534243919927,
+        "visible_period": 1,
+        "prior_tick": 12463,
+        "paused_tick": 12464,
+        "observed_ms": 92.397093,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 5,
+        "keydown_ns": 12534492192597,
+        "visible_ns": 12534509784720,
+        "latency_ms": 17.592123,
+        "sample_interval_ns": 1106637,
+        "delayed_ns": 12534547149610,
+        "visible_period": 1,
+        "prior_tick": 12470,
+        "paused_tick": 12471,
+        "observed_ms": 91.2276,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 6,
+        "keydown_ns": 12534799581713,
+        "visible_ns": 12534810464604,
+        "latency_ms": 10.882891,
+        "sample_interval_ns": 1113189,
+        "delayed_ns": 12534847703670,
+        "visible_period": 1,
+        "prior_tick": 12478,
+        "paused_tick": 12478,
+        "observed_ms": 90.938712,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 7,
+        "keydown_ns": 12535105699786,
+        "visible_ns": 12535110208418,
+        "latency_ms": 4.508632,
+        "sample_interval_ns": 1166779,
+        "delayed_ns": 12535147557348,
+        "visible_period": 1,
+        "prior_tick": 12485,
+        "paused_tick": 12485,
+        "observed_ms": 91.136209,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 8,
+        "keydown_ns": 12535412706591,
+        "visible_ns": 12535444333835,
+        "latency_ms": 31.627244,
+        "sample_interval_ns": 1105335,
+        "delayed_ns": 12535481619888,
+        "visible_period": 1,
+        "prior_tick": 12492,
+        "paused_tick": 12494,
+        "observed_ms": 91.113076,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 9,
+        "keydown_ns": 12535752799842,
+        "visible_ns": 12535777809264,
+        "latency_ms": 25.009422,
+        "sample_interval_ns": 1114021,
+        "delayed_ns": 12535811447626,
+        "visible_period": 1,
+        "prior_tick": 12502,
+        "paused_tick": 12503,
+        "observed_ms": 91.481431,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 10,
+        "keydown_ns": 12536057794877,
+        "visible_ns": 12536076529374,
+        "latency_ms": 18.734497,
+        "sample_interval_ns": 1224236,
+        "delayed_ns": 12536113905735,
+        "visible_period": 1,
+        "prior_tick": 12509,
+        "paused_tick": 12510,
+        "observed_ms": 91.135648,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 11,
+        "keydown_ns": 12536365245115,
+        "visible_ns": 12536377250262,
+        "latency_ms": 12.005147,
+        "sample_interval_ns": 1126294,
+        "delayed_ns": 12536414684902,
+        "visible_period": 1,
+        "prior_tick": 12517,
+        "paused_tick": 12517,
+        "observed_ms": 91.315863,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 12,
+        "keydown_ns": 12536672925682,
+        "visible_ns": 12536676283494,
+        "latency_ms": 3.357812,
+        "sample_interval_ns": 1204008,
+        "delayed_ns": 12536713284177,
+        "visible_period": 1,
+        "prior_tick": 12524,
+        "paused_tick": 12524,
+        "observed_ms": 90.397876,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 13,
+        "keydown_ns": 12536978934641,
+        "visible_ns": 12537010150310,
+        "latency_ms": 31.215669,
+        "sample_interval_ns": 1104964,
+        "delayed_ns": 12537046990254,
+        "visible_period": 1,
+        "prior_tick": 12531,
+        "paused_tick": 12533,
+        "observed_ms": 93.995304,
+        "visible_samples": 23,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 14,
+        "keydown_ns": 12537320264199,
+        "visible_ns": 12537342921248,
+        "latency_ms": 22.657049,
+        "sample_interval_ns": 1096248,
+        "delayed_ns": 12537379900401,
+        "visible_period": 1,
+        "prior_tick": 12541,
+        "paused_tick": 12542,
+        "observed_ms": 90.162528,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 15,
+        "keydown_ns": 12537624482299,
+        "visible_ns": 12537642651916,
+        "latency_ms": 18.169617,
+        "sample_interval_ns": 1117969,
+        "delayed_ns": 12537679541732,
+        "visible_period": 1,
+        "prior_tick": 12548,
+        "paused_tick": 12549,
+        "observed_ms": 94.059592,
+        "visible_samples": 23,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 16,
+        "keydown_ns": 12537931824545,
+        "visible_ns": 12537943990342,
+        "latency_ms": 12.165797,
+        "sample_interval_ns": 1101508,
+        "delayed_ns": 12537980922367,
+        "visible_period": 1,
+        "prior_tick": 12556,
+        "paused_tick": 12556,
+        "observed_ms": 90.198625,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 17,
+        "keydown_ns": 12538238367917,
+        "visible_ns": 12538243850719,
+        "latency_ms": 5.482802,
+        "sample_interval_ns": 1105635,
+        "delayed_ns": 12538280784488,
+        "visible_period": 1,
+        "prior_tick": 12563,
+        "paused_tick": 12563,
+        "observed_ms": 90.159804,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 18,
+        "keydown_ns": 12538545252913,
+        "visible_ns": 12538576427035,
+        "latency_ms": 31.174122,
+        "sample_interval_ns": 1084737,
+        "delayed_ns": 12538613332450,
+        "visible_period": 1,
+        "prior_tick": 12571,
+        "paused_tick": 12572,
+        "observed_ms": 90.122825,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 19,
+        "keydown_ns": 12538885859637,
+        "visible_ns": 12538910542311,
+        "latency_ms": 24.682674,
+        "sample_interval_ns": 1101588,
+        "delayed_ns": 12538947317975,
+        "visible_period": 1,
+        "prior_tick": 12580,
+        "paused_tick": 12581,
+        "observed_ms": 93.954137,
+        "visible_samples": 23,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      },
+      {
+        "id": 20,
+        "keydown_ns": 12539191531658,
+        "visible_ns": 12539209778879,
+        "latency_ms": 18.247221,
+        "sample_interval_ns": 1106487,
+        "delayed_ns": 12539246713730,
+        "visible_period": 1,
+        "prior_tick": 12587,
+        "paused_tick": 12588,
+        "observed_ms": 90.160264,
+        "visible_samples": 22,
+        "view_before": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ],
+        "view_after": [
+          -1280.0,
+          7064.0,
+          2.0,
+          640.0,
+          480.0
+        ]
+      }
+    ],
+    "median_ms": 18.208419,
+    "p95_ms": 31.627244,
+    "max_ms": 31.789044,
+    "missed": 0,
+    "duplicate": 0,
+    "negative_control_ms": {
+      "min_ms": 33.504344,
+      "median_ms": 36.957002,
+      "max_ms": 37.43464,
+      "missing_rejected": 20
+    }
+  },
+  "client": {
+    "sha256": "3d3a23f8dcd5352458a73543771197f5c3d9a49e3e6cbea2d6990ebd649d6543",
+    "version": "alpha.6+F1",
+    "samples": [
+      {
+        "id": 1,
+        "keydown_ns": 12542673413083,
+        "visible_ns": 12542704722415,
+        "latency_ms": 31.309332,
+        "sample_interval_ns": 1077804,
+        "delayed_ns": 12542741695537,
+        "visible_period": 1,
+        "prior_tick": 12443,
+        "paused_tick": 12443,
+        "observed_ms": 90.366437,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 2,
+        "keydown_ns": 12543032689700,
+        "visible_ns": 12543070672699,
+        "latency_ms": 37.982999,
+        "sample_interval_ns": 1074788,
+        "delayed_ns": 12543107595847,
+        "visible_period": 2,
+        "prior_tick": 12450,
+        "paused_tick": 12450,
+        "observed_ms": 90.198364,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 3,
+        "keydown_ns": 12543405980939,
+        "visible_ns": 12543437258883,
+        "latency_ms": 31.277944,
+        "sample_interval_ns": 1077733,
+        "delayed_ns": 12543474282668,
+        "visible_period": 1,
+        "prior_tick": 12457,
+        "paused_tick": 12457,
+        "observed_ms": 90.464739,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 4,
+        "keydown_ns": 12543779378636,
+        "visible_ns": 12543804386885,
+        "latency_ms": 25.008249,
+        "sample_interval_ns": 1086631,
+        "delayed_ns": 12543841236767,
+        "visible_period": 1,
+        "prior_tick": 12465,
+        "paused_tick": 12465,
+        "observed_ms": 90.130768,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 5,
+        "keydown_ns": 12544118158690,
+        "visible_ns": 12544137704154,
+        "latency_ms": 19.545464,
+        "sample_interval_ns": 1072965,
+        "delayed_ns": 12544174910669,
+        "visible_period": 1,
+        "prior_tick": 12471,
+        "paused_tick": 12471,
+        "observed_ms": 93.306011,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 6,
+        "keydown_ns": 12544467793893,
+        "visible_ns": 12544503699119,
+        "latency_ms": 35.905226,
+        "sample_interval_ns": 1346132,
+        "delayed_ns": 12544540946670,
+        "visible_period": 2,
+        "prior_tick": 12478,
+        "paused_tick": 12478,
+        "observed_ms": 90.614858,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 7,
+        "keydown_ns": 12544832294911,
+        "visible_ns": 12544874827095,
+        "latency_ms": 42.532184,
+        "sample_interval_ns": 1316807,
+        "delayed_ns": 12544909274461,
+        "visible_period": 2,
+        "prior_tick": 12486,
+        "paused_tick": 12486,
+        "observed_ms": 92.844443,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 8,
+        "keydown_ns": 12545205821887,
+        "visible_ns": 12545237270347,
+        "latency_ms": 31.44846,
+        "sample_interval_ns": 1308843,
+        "delayed_ns": 12545274296317,
+        "visible_period": 1,
+        "prior_tick": 12493,
+        "paused_tick": 12493,
+        "observed_ms": 90.338294,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 9,
+        "keydown_ns": 12545579153819,
+        "visible_ns": 12545603068766,
+        "latency_ms": 23.914947,
+        "sample_interval_ns": 1270151,
+        "delayed_ns": 12545640035315,
+        "visible_period": 1,
+        "prior_tick": 12501,
+        "paused_tick": 12501,
+        "observed_ms": 90.200778,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 10,
+        "keydown_ns": 12545918150605,
+        "visible_ns": 12545939970918,
+        "latency_ms": 21.820313,
+        "sample_interval_ns": 1071812,
+        "delayed_ns": 12545976804049,
+        "visible_period": 1,
+        "prior_tick": 12507,
+        "paused_tick": 12507,
+        "observed_ms": 90.100452,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 11,
+        "keydown_ns": 12546258433863,
+        "visible_ns": 12546303686615,
+        "latency_ms": 45.252752,
+        "sample_interval_ns": 1075219,
+        "delayed_ns": 12546340470434,
+        "visible_period": 2,
+        "prior_tick": 12515,
+        "paused_tick": 12515,
+        "observed_ms": 94.015268,
+        "visible_samples": 23,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 12,
+        "keydown_ns": 12546631044855,
+        "visible_ns": 12546670028022,
+        "latency_ms": 38.983167,
+        "sample_interval_ns": 1033741,
+        "delayed_ns": 12546706936743,
+        "visible_period": 2,
+        "prior_tick": 12522,
+        "paused_tick": 12522,
+        "observed_ms": 90.156325,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 13,
+        "keydown_ns": 12547006120498,
+        "visible_ns": 12547036310069,
+        "latency_ms": 30.189571,
+        "sample_interval_ns": 1075259,
+        "delayed_ns": 12547073169098,
+        "visible_period": 1,
+        "prior_tick": 12529,
+        "paused_tick": 12529,
+        "observed_ms": 90.039658,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 14,
+        "keydown_ns": 12547378785540,
+        "visible_ns": 12547403490104,
+        "latency_ms": 24.704564,
+        "sample_interval_ns": 1069558,
+        "delayed_ns": 12547440309590,
+        "visible_period": 1,
+        "prior_tick": 12537,
+        "paused_tick": 12537,
+        "observed_ms": 90.076457,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 15,
+        "keydown_ns": 12547717141283,
+        "visible_ns": 12547737677198,
+        "latency_ms": 20.535915,
+        "sample_interval_ns": 1085638,
+        "delayed_ns": 12547774609253,
+        "visible_period": 1,
+        "prior_tick": 12543,
+        "paused_tick": 12543,
+        "observed_ms": 90.104268,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 16,
+        "keydown_ns": 12548057167932,
+        "visible_ns": 12548103441061,
+        "latency_ms": 46.273129,
+        "sample_interval_ns": 1075109,
+        "delayed_ns": 12548140413951,
+        "visible_period": 2,
+        "prior_tick": 12550,
+        "paused_tick": 12551,
+        "observed_ms": 90.241613,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 17,
+        "keydown_ns": 12548431270976,
+        "visible_ns": 12548470944948,
+        "latency_ms": 39.673972,
+        "sample_interval_ns": 1074688,
+        "delayed_ns": 12548507757370,
+        "visible_period": 2,
+        "prior_tick": 12559,
+        "paused_tick": 12559,
+        "observed_ms": 90.133793,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 18,
+        "keydown_ns": 12548804578993,
+        "visible_ns": 12548836754605,
+        "latency_ms": 32.175612,
+        "sample_interval_ns": 1091810,
+        "delayed_ns": 12548873588857,
+        "visible_period": 1,
+        "prior_tick": 12566,
+        "paused_tick": 12566,
+        "observed_ms": 90.252484,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 19,
+        "keydown_ns": 12549178423256,
+        "visible_ns": 12549203087956,
+        "latency_ms": 24.6647,
+        "sample_interval_ns": 1073476,
+        "delayed_ns": 12549239907981,
+        "visible_period": 1,
+        "prior_tick": 12574,
+        "paused_tick": 12574,
+        "observed_ms": 90.09461,
+        "visible_samples": 22,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      },
+      {
+        "id": 20,
+        "keydown_ns": 12549516895574,
+        "visible_ns": 12549536240545,
+        "latency_ms": 19.344971,
+        "sample_interval_ns": 1071302,
+        "delayed_ns": 12549573082041,
+        "visible_period": 1,
+        "prior_tick": 12580,
+        "paused_tick": 12580,
+        "observed_ms": 94.012193,
+        "visible_samples": 23,
+        "view_before": [
+          0.0,
+          -2006.0,
+          1.0
+        ],
+        "view_after": [
+          0.0,
+          -2006.0,
+          1.0
+        ]
+      }
+    ],
+    "median_ms": 31.293638,
+    "p95_ms": 45.252752,
+    "max_ms": 46.273129,
+    "missed": 0,
+    "duplicate": 0,
+    "negative_control_ms": {
+      "min_ms": 34.447366,
+      "median_ms": 36.883875,
+      "max_ms": 37.247551,
+      "missing_rejected": 20
+    }
+  },
+  "delta_p95_ms": 13.625508,
+  "first_different_period": {
+    "id": 2,
+    "native": 1,
+    "client": 2
+  }
+}

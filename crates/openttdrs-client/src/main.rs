@@ -67,11 +67,18 @@ mod network;
 fn main() {
     let asset_root = resolve_asset_root();
     let asset_root_text = asset_root.to_string_lossy();
+    let check_only = std::env::args_os().any(|arg| arg == "--check-assets");
     if !check_required_assets(&asset_root_text) {
+        if check_only {
+            std::process::exit(1);
+        }
         return;
     }
-    warn_missing_optional_assets(&asset_root);
-    if std::env::args_os().any(|arg| arg == "--check-assets") {
+    let audio_complete = warn_missing_optional_assets(&asset_root);
+    if check_only {
+        if !audio_complete {
+            std::process::exit(1);
+        }
         println!("Assets OK: {}", asset_root.display());
         return;
     }

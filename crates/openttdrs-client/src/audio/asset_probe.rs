@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 
-const OPENMSX_TRACK_COUNT: usize = 31;
-
 /// Raíz del repositorio (mismo `file_path` que [`bevy::asset::AssetPlugin`]).
 #[derive(Resource, Clone)]
 pub(crate) struct ClientAssetRoot(pub PathBuf);
@@ -313,7 +311,10 @@ fn probe_sfx(root: &Path) -> SfxAssetStatus {
 }
 
 fn probe_music(root: &Path) -> AudioAssetStatus {
-    let oggs = files_with_extension(&root.join("assets/music"), "ogg");
+    let oggs: Vec<_> = super::music::music_paths()
+        .map(|relative| root.join(relative))
+        .filter(|path| path.is_file())
+        .collect();
     AudioAssetStatus {
         source: if oggs.is_empty() {
             "sin OpenMSX".into()
@@ -322,7 +323,7 @@ fn probe_music(root: &Path) -> AudioAssetStatus {
         },
         quality: quality_summary(&oggs, "OGG/Vorbis", ogg_vorbis_quality),
         available: oggs.len(),
-        expected: OPENMSX_TRACK_COUNT,
+        expected: super::music::music_paths().len(),
     }
 }
 
@@ -333,26 +334,45 @@ pub(crate) fn insert_asset_root(app: &mut App, asset_root: &str) {
     app.insert_resource(ClientAssetRoot(root));
 }
 
-pub(crate) fn warn_missing_optional_assets(root: &Path) {
-    let sounds = root.join("assets/sounds");
-    let music = root.join("assets/music");
-    let need_sfx = !sounds.join("construction_water.wav").is_file();
-    let need_music = !music.join("theme.ogg").is_file();
-    if !need_sfx && !need_music {
-        return;
+/// Los controles de distribución deben exigir cada ruta que carga el cliente.
+/// Comprobar un alias del HUD o contar archivos sueltos oculta catálogos parciales.
+fn missing_audio(root: &Path) -> Vec<&'static str> {
+    openttdrs_core::SoundId::ALL
+        .into_iter()
+        .map(openttdrs_core::SoundId::asset_path)
+        .chain(super::music::music_paths())
+        .chain([
+            "assets/sounds/hud_soft.wav",
+            "assets/sounds/news_ticker.wav",
+            "assets/sounds/news_applause.wav",
+            "assets/sounds/news_chime.wav",
+        ])
+        .filter(|relative| {
+            let path = root.join(relative);
+            !path
+                .metadata()
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
+        })
+        .collect()
+}
+
+pub(crate) fn warn_missing_optional_assets(root: &Path) -> bool {
+    let missing = missing_audio(root);
+    if missing.is_empty() {
+        return true;
     }
     eprintln!(
-        "Aviso: faltan assets de audio (el repo los incluye tras clone; ¿working tree incompleto?)."
+        "Faltan {} archivos de audio. Primero en la lista: {}",
+        missing.len(),
+        missing[0]
     );
-    if need_sfx {
-        eprintln!("  Sonidos: ./scripts/preparar_sonidos_opensfx.sh");
+    if missing.iter().any(|file| file.ends_with(".wav")) {
+        eprintln!("  Sonidos: ./scripts/descargar_sonidos.sh --opensfx");
     }
-    if need_music {
-        eprintln!("  Música: ./scripts/preparar_musica_ogg.sh");
-        eprintln!(
-            "  (requiere OpenMSX + fluidsynth + ffmpeg; ver README § Dependencias opcionales)"
-        );
+    if missing.iter().any(|file| file.ends_with(".ogg")) {
+        eprintln!("  Música: ./scripts/descargar_musica.sh --openmsx");
     }
+    false
 }
 
 #[cfg(test)]
@@ -427,6 +447,32 @@ mod tests {
         assert!(label.starts_with("SFX UI WAV mixto"));
         assert!(label.contains("2 archivos; mundo 0/73"));
         assert!(!label.contains("OpenSFX"));
+        Ok(())
+    }
+
+    #[test]
+    fn release_requires_every_audio_file_even_if_extras_have_the_same_extension()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let paths = missing_audio(root);
+        assert_eq!(paths.len(), 73 + 31 + 4);
+        for relative in paths {
+            let path = root.join(relative);
+            fs::create_dir_all(path.parent().ok_or("no parent")?)?;
+            fs::write(path, b"fixture")?;
+        }
+        assert!(missing_audio(root).is_empty());
+        fs::rename(
+            root.join("assets/music/ezy_09.ogg"),
+            root.join("assets/music/other.ogg"),
+        )?;
+        fs::write(root.join("assets/sounds/snd_12.wav"), [])?;
+        assert_eq!(probe_music(root).available, 30);
+        assert_eq!(
+            missing_audio(root),
+            ["assets/sounds/snd_12.wav", "assets/music/ezy_09.ogg"]
+        );
         Ok(())
     }
 

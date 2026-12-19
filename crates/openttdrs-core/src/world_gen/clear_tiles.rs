@@ -22,15 +22,33 @@ pub(crate) fn generate_clear_tiles(map: &mut Map, rng: &mut Randomizer, preserve
     if map_w == 0 || map_h == 0 {
         return;
     }
-    let rough_steps = scale_by_size((rng.next() & 0x3FF) + 0x400, map_w, map_h);
-    let rock_groups = scale_by_size((rng.next() & 0x7F) + 0x80, map_w, map_h);
+    let rock_groups = generate_rough_tiles(map, rng, preserve);
+    generate_rock_tiles(map, rng, preserve, rock_groups);
+}
 
-    for _ in 0..rough_steps {
-        let tile = random_tile(rng.next(), map_w, map_h);
-        if can_clear(map, tile, preserve) {
+/// Rebuild the input of the pinned 15.3 industry traces. Only the rough
+/// phase changed its RNG consumption here. Never use this for new games.
+#[cfg(test)]
+pub(super) fn clear_for_industry_traces_15_3(map: &mut Map, rng: &mut Randomizer) {
+    let (w, h) = map.dimensions();
+    let attempts = scale_by_size((rng.next() & 0x3ff) + 0x400, w, h);
+    let rocks = scale_by_size((rng.next() & 0x7f) + 0x80, w, h);
+    for _ in 0..attempts {
+        let tile = random_tile(rng.next(), w, h);
+        if can_clear(map, tile, &[]) {
             set_ground(map, tile, CLEAR_GROUND_ROUGH);
         }
     }
+    generate_rock_tiles(map, rng, &[], rocks);
+}
+
+fn generate_rock_tiles(
+    map: &mut Map,
+    rng: &mut Randomizer,
+    preserve: &[PreserveRect],
+    rock_groups: u32,
+) {
+    let (map_w, map_h) = map.dimensions();
 
     for _ in 0..rock_groups {
         let random = rng.next();
@@ -40,6 +58,37 @@ pub(crate) fn generate_clear_tiles(map: &mut Map, rng: &mut Randomizer, preserve
         }
         place_rock_group(map, rng, preserve, tile, ((random >> 16) & 0x0F) + 5);
     }
+}
+
+/// The rock count is sampled before the first rough group, even if the
+/// starting tile is unsuitable. Preserve the phase boundary for comparison.
+fn generate_rough_tiles(map: &mut Map, rng: &mut Randomizer, preserve: &[PreserveRect]) -> u32 {
+    let (w, h) = map.dimensions();
+    let groups = scale_by_size((rng.next() & 0x1ff) + 0x200, w, h);
+    let rocks = scale_by_size((rng.next() & 0x7f) + 0x80, w, h);
+    for _ in 0..groups {
+        let random = rng.next();
+        let mut tile = random_tile(random, w, h);
+        if !can_clear(map, tile, preserve) {
+            continue;
+        }
+        set_ground(map, tile, CLEAR_GROUND_ROUGH);
+        // Failed moves also cost an attempt. RandomRange uses the high bits.
+        for _ in 0..((random >> 24) & 7) {
+            let (dx, dy) = match rng.random_range(4) {
+                0 => (-1, 0),
+                1 => (0, 1),
+                2 => (1, 0),
+                _ => (0, -1),
+            };
+            let next = TileCoord::new(tile.x + dx, tile.y + dy);
+            if can_clear(map, next, preserve) {
+                tile = next;
+                set_ground(map, tile, CLEAR_GROUND_ROUGH);
+            }
+        }
+    }
+    rocks
 }
 
 /// Porta el bucle interno de rocas de `GenerateClearTile`.
@@ -113,6 +162,50 @@ mod tests {
     use crate::cargodist::parity::Randomizer;
     use crate::map::{Map, TileCoord, TileKind};
     use crate::world_gen::{CLEAR_GROUND_ROCKY, clear_ground_m5};
+
+    #[test]
+    fn rough_phase_matches_openttd_16_by_tile_block_and_random_state() {
+        let mut map = Map::new_flat(64, 64, 0);
+        for n in 0..64 {
+            for edge in [0, 63] {
+                map.set_kind(TileCoord::new(n, edge), TileKind::Void)
+                    .expect("border");
+                map.set_kind(TileCoord::new(edge, n), TileKind::Void)
+                    .expect("border");
+            }
+        }
+        let oracle = include_str!("../../tests/fixtures/parity/rough_16_0.tsv");
+        let mut rows = oracle.lines().skip(1);
+        let numbers = |row: &str| {
+            row.split('\t')
+                .map(|n| n.parse::<u32>().expect("number"))
+                .collect::<Vec<_>>()
+        };
+        let header = numbers(rows.next().expect("seed and RNG"));
+        assert_eq!(rows.next(), Some("x\ty"));
+        let mut expected = [false; 4096];
+        for row in rows {
+            let xy = numbers(row);
+            expected[(xy[1] * 64 + xy[0]) as usize] = true;
+        }
+        let mut rng = Randomizer::new(header[0]);
+        super::generate_rough_tiles(&mut map, &mut rng, &[]);
+        let mut mismatches = Vec::new();
+        let mut blocks = std::collections::BTreeSet::new();
+        for (index, tile) in map.tiles().iter().enumerate() {
+            let rough = tile.kind == TileKind::Grass
+                && tile.m5 == clear_ground_m5(super::CLEAR_GROUND_ROUGH, 3);
+            if rough != expected[index] {
+                mismatches.push(index);
+                blocks.insert((index % 64 / 4, index / 64 / 4));
+            }
+        }
+        assert!(
+            mismatches.is_empty(),
+            "tiles {mismatches:?}, blocks {blocks:?}"
+        );
+        assert_eq!(rng.state, [header[1], header[2]]);
+    }
 
     #[test]
     fn clear_generation_is_deterministic_and_keeps_map_kind() {

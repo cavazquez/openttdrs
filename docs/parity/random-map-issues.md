@@ -1,5 +1,30 @@
 # Issues de la matriz de mapas aleatorios
 
+## Regresión acotada de 16.0
+
+En #611, con OpenGFX 8.0, clima tropical, semilla 42 y mapa 64×64, la traza
+activada y desactivada produjo idéntico estado aleatorio, 0/4096 casillas y
+0/256 bloques 4×4 distintos antes y después de generar los árboles. Comparar
+cada versión consigo misma. [16.0](evidence/trees-16.0.json) registró 323
+colocaciones, 77 en selva. [15.3](evidence/trees-15.3.json) registró 485 y 97.
+En un clon limpio de cada versión, ejecutar
+`python3 scripts/tree_trace_16.py --install CLON`, compilar con OpenGFX y ejecutar
+`python3 scripts/tree_trace_16.py --binary RUTA_AL_BINARIO`. El integrador
+completo de capturas de 15.3 conserva su versión fijada.
+
+En #612, `python3 scripts/rough_16_oracle.py` extrae la fase anterior a las
+rocas. Para 64×64, semilla 42 y hierba con el borde vacío, el test
+`rough_phase_matches_openttd_16_by_tile_block_and_random_state` compara
+todas las 113 posiciones marcadas, las demás teselas y las dos palabras del
+RNG (4242248593 y 648852376). Se esperan 0/4096 casillas y 0/256 bloques
+distintos. Las matrices de generación completa que siguen corresponden al
+algoritmo anterior. El nuevo consumo de números aleatorios puede cambiar
+también las fases posteriores. Las pruebas de industrias con posiciones de
+15.3 reconstruyen el terreno de esa versión exclusivamente en pruebas, con
+las coordenadas y las trazas aleatorias originales.
+
+## Registro histórico
+
 **Planificación desde 2026-09-18:** este archivo es un inventario técnico,
 no una cola de implementación. «Abierto» en una fila RMAP significa que la
 brecha no está resuelta, aunque su issue de planificación se haya retirado.

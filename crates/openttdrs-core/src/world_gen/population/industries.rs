@@ -1513,13 +1513,13 @@ mod tests {
     use crate::town::Town;
     use crate::vehicle::{Vehicle, VehicleKind};
     use crate::world_gen::{
-        Climate, PopulationGenConfig, TerrainType, WorldGenConfig, apply_world_gen_with_rng,
+        Climate, PopulationGenConfig, TerrainType, WorldGenConfig, apply_landscape_with_rng,
         generate_industries_with_rng, generate_towns_with_rng,
     };
 
     fn generated_towns_state_and_rng(seed: u64) -> (GameState, Randomizer) {
         let mut map = Map::new_flat(64, 64, 0);
-        let mut rng = apply_world_gen_with_rng(
+        let mut rng = apply_landscape_with_rng(
             &mut map,
             &WorldGenConfig {
                 climate: Climate::Temperate,
@@ -1534,6 +1534,7 @@ mod tests {
             &[],
         )
         .unwrap_or_else(|error| panic!("terrain fixture failed: {error:?}"));
+        crate::world_gen::clear_tiles::clear_for_industry_traces_15_3(&mut map, &mut rng);
         let mut state = GameState::from_map(map);
         state.world_seed = seed;
         state.climate = Climate::Temperate;
@@ -2217,8 +2218,9 @@ mod tests {
         let mut map = Map::new_flat(64, 64, 0);
         let config = WorldGenConfig::for_new_game(Climate::SubArctic, seed)
             .with_terrain_type(TerrainType::Flat);
-        let mut rng = apply_world_gen_with_rng(&mut map, &config, &[])
-            .expect("arctic landscape and clear generation");
+        let mut rng =
+            apply_landscape_with_rng(&mut map, &config, &[]).expect("arctic landscape generation");
+        crate::world_gen::clear_tiles::clear_for_industry_traces_15_3(&mut map, &mut rng);
         let mut state = GameState::from_map(map);
         state.world_seed = seed;
         state.climate = Climate::SubArctic;

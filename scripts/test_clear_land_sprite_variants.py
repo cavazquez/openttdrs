@@ -11,6 +11,7 @@ from PIL import Image
 
 import crop_clear_land_sprites as generator
 import audit_sp3_assets as audit
+from gen_field_draw_data import parse_fence_mods
 
 
 SPRITES = ((4023, "terrain_rocky_1_00.png"), (4024, "terrain_rocky_1_01.png"))
@@ -35,6 +36,19 @@ def nfo_rows(mode: str, prefix: str, sprites: tuple[tuple[int, str], ...]) -> st
 
 
 class ClearLandSpriteVariantsTest(unittest.TestCase):
+    def test_slope_array_preserves_all_valid_fence_offsets(self):
+        for size, prefix, suffix in ((31, "SlopeIndexArray<uint8_t>", ""), (32, "uint8_t", "[32]")):
+            text = ""
+            expected = {}
+            for index, side in enumerate(("sw", "se", "ne", "nw")):
+                values = [(index + i) % 6 for i in range(size)]
+                body = ", ".join(map(str, values))
+                text += f"{prefix} _fence_mod_by_tileh_{side}{suffix} = {{{body},}};\n"
+                expected[side] = values if size == 32 else values + [values[0]]
+            self.assertEqual(parse_fence_mods(text), expected)
+            with self.assertRaises(SystemExit):
+                parse_fence_mods(text.replace("0, ", "", 1))
+
     def make_repo(self, mode: str, sprites_to_crop: tuple[tuple[int, str], ...]) -> Path:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

@@ -19,6 +19,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -54,10 +55,11 @@ ROW = re.compile(
 def default_source_dir() -> Path | None:
     """Localiza el pin o la caché que prepara ``descargar_graficos.sh``."""
     configured = os.environ.get("OPENTTDRS_OPENTTD_EXTRA_DIR")
+    commit = json.loads((ROOT / "docs/parity/openttd-reference.json").read_text())["commit"]
     candidates = [
         Path(configured) if configured else None,
         ROOT / "reference" / "openttd-upstream" / "media" / "baseset" / "openttd",
-        ROOT / ".downloads" / "openttd" / "openttd-extra-15.3",
+        ROOT / ".downloads" / "openttd" / f"openttd-extra-{commit}",
     ]
     return next(
         (
@@ -113,7 +115,7 @@ def generated_rust(rows: list[tuple[int, int, int, int, int, int]]) -> str:
     lines = [
         "//! GENERADO por scripts/extract_oneway_road_sprites.py — no editar a mano.\n",
         "//!\n",
-        "//! Fallback Action5 0x09 de `openttd.grf` (OpenTTD 15.3). El GRF\n",
+        "//! Fallback Action5 0x09 de `openttd.grf`. El GRF\n",
         "//! oficial es 8bpp también cuando la base seleccionada es OpenGFX2 32bpp.\n\n",
         f"pub const SPR_ONEWAY_BASE: u32 = {SPR_ONEWAY_BASE};\n",
         f"pub const ONEWAY_ROAD_SPRITE_COUNT: usize = {SPRITE_COUNT};\n\n",

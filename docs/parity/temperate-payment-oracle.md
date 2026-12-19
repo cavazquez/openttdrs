@@ -1,6 +1,12 @@
-# Pagos Temperate contra OpenTTD 15.3
+# Pagos Temperate verificados con OpenTTD 16.0
 
-Actualizado: 2026-09-20.
+El 2026-12-19 se reprodujeron los 712 vectores de 15.3 con el
+[oráculo de 16.0](../../crates/openttdrs-core/tests/fixtures/parity/payment_16_0.provenance.json).
+Además de la función de pago, ahora se extrae `ScaleByPercentage` de
+`src/core/math_func.hpp` y se verifica que `economy.cargo_aging_rate`
+siga en 100 por defecto. La opción de escritura registra la nueva procedencia
+y mantiene intactos los TSV y sus metadatos históricos. Otras tasas tienen
+su propio [caso de prueba](https://github.com/cavazquez/openttdrs/issues/615).
 
 El contrato V1-PAY verifica sólo `GetTransportedGoodsIncome` de las once
 cargas Temperate vanilla, sin NewGRF y con `inflation_payment = 65536`. El
@@ -37,7 +43,7 @@ copia se está usando para un oracle instrumentado, se puede preservar y elegir
 otra copia limpia del mismo pin sólo para esta comprobación:
 
 ```bash
-OPENTTDRS_PAYMENT_ORACLE_SOURCE=reference/openttd-15.3-oracle \
+OPENTTDRS_PAYMENT_ORACLE_SOURCE=/ruta/al/clon-limpio-16.0 \
   python3 scripts/temperate_payment_oracle.py --check
 ```
 

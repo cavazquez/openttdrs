@@ -1,6 +1,6 @@
 //! GENERADO por scripts/extract_rail_tunnel_base_sprites.py — no editar a mano.
 //!
-//! Fallback Action5 0x17 de `openttd.grf` (OpenTTD 15.3).
+//! Fallback Action5 0x17 de `openttd.grf`.
 
 pub const SPR_RAILTYPE_TUNNEL_BASE: u32 = 6123;
 pub const RAIL_TUNNEL_BASE_CLIMATE_COUNT: usize = 4;

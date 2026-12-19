@@ -43,6 +43,7 @@ echo "== Análisis de magenta residual =="
 python3 - <<'PY'
 from pathlib import Path
 from PIL import Image
+from scripts.pillow_compat import flattened_data
 
 files = [
     Path("assets/opengfx/tiles/grass.png"),
@@ -60,7 +61,7 @@ for p in files:
     im = Image.open(p).convert("RGBA")
     total = im.width * im.height
     magenta_opaque = 0
-    for r, g, b, a in im.getdata():
+    for r, g, b, a in flattened_data(im):
         if a > 0 and is_magenta(r, g, b):
             magenta_opaque += 1
     pct = (magenta_opaque / total * 100.0) if total else 0.0

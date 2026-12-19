@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image
 
 import gen_bridge_sprites
+from extract_bridge_pbs_reservation_sprites import parse_action5_slope_rects
 from nfo_sprite_meta import parse_global_sprite_rects
 
 
@@ -32,6 +33,28 @@ def nfo_rows(mode: str) -> str:
 
 
 class BridgeSpriteVariantsTest(unittest.TestCase):
+    def test_pbs_normal_variants_across_multiple_action5_offsets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            nfo = Path(temp) / "extra.nfo"
+            lines = ["5401 other.png 32bpp 999 0 1 1 0 0 normal"]
+            for offset in (8, 0, 4):
+                lines.append(f"{100 + offset} * 8 05 8F FF 04 00 FF {offset:02X} 00")
+                for i in range(offset, offset + 4):
+                    lines.extend([
+                        f"{300 + i} a.png 8bpp {i} 0 1 1 0 0 normal",
+                        f"  | b.png 32bpp {i + 12} 0 1 1 0 0 normal",
+                        "  | c.png 32bpp 999 0 4 4 0 0 zi4",
+                    ])
+            nfo.write_text("\n".join(lines))
+            for bpp, sheet, base in (("8bpp", "a.png", 0), ("32bpp", "b.png", 12)):
+                self.assertEqual(parse_action5_slope_rects(nfo, bpp),
+                                 {5401 + i: (sheet, base + i, 0, 1, 1) for i in range(12)})
+            # Una variante ausente no debe desplazar las otras once.
+            nfo.write_text("\n".join(line for line in lines if "b.png 32bpp 16 " not in line))
+            rects = parse_action5_slope_rects(nfo, "32bpp")
+            self.assertNotIn(5405, rects)
+            self.assertEqual(rects[5406], ("b.png", 17, 0, 1, 1))
+
     def make_sprites(self, mode: str) -> tuple[Path, Path]:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

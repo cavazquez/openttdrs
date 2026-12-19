@@ -43,7 +43,7 @@ def main() -> int:
 
     if manifest.get("schema_version") != 1:
         errors.append("manifest: schema_version debe ser 1")
-    if manifest.get("toolchain") != "nightly-2026-07-31":
+    if manifest.get("toolchain") != "nightly-2026-12-19":
         errors.append("manifest: el corpus debe declarar el nightly fijado")
 
     declared = manifest.get("targets")

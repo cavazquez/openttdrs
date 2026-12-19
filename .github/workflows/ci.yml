@@ -63,12 +63,12 @@ jobs:
       - name: Instalar cargo-audit
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-audit@0.22.1
+          tool: cargo-audit@0.23.0
 
       - name: Instalar cargo-deny
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.3
 
       - name: cargo audit (vulnerabilidades)
         run: cargo audit

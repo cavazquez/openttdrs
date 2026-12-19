@@ -452,7 +452,7 @@ fn make_czech(seed: u32, out: &mut String) {
                 map.push(ending_start + offset);
             }
         }
-        debug_assert!(!map.is_empty());
+        debug_assert_ne!(map, [] as [usize; 0]);
         ending = map[seed_mod_chance(16, map.len(), seed)];
         // Género real definitivo (nunca Free/NFree) para ajustar el adjetivo.
         gender = endings[ending].gender;

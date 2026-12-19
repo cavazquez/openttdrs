@@ -340,7 +340,7 @@ def compact_generation_phase_report(report: dict[str, Any]) -> dict[str, Any]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-upstream/build/openttd")
+    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-15.3-oracle/build/openttd")
     parser.add_argument("--candidate-bin", type=Path)
     parser.add_argument(
         "--reference-commit",

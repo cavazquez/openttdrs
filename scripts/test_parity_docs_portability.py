@@ -87,6 +87,8 @@ class ParityDocsPortabilityTest(unittest.TestCase):
                 "scripts/random_map_parity.py",
                 "scripts/test_random_map_parity.py",
                 "docs/parity/active-backlog.json",
+                "docs/parity/openttd-reference.json",
+                "docs/parity/openttd-reference-15.3.json",
                 str(RASTER_BASELINE),
                 str(V1_RASTER_REPORT),
                 "docs/parity/evidence/random-map-matrix/report.json",
@@ -251,6 +253,12 @@ class ParityDocsPortabilityTest(unittest.TestCase):
         for field in ("main_commit", "main_commit_role", "date"):
             with self.subTest(field=field):
                 self.run_gate(with_rg=True, corrupt_cutoff_field=field)
+
+    def test_historical_pin_cannot_certify_current_backlog(self):
+        # Ambos valores también están documentados en los cortes históricos.
+        for field, value in (("openttd_tag", "15.3"), ("openttd_commit", "14ec60f248547d4d062a1160f0fc26d742319888")):
+            with self.subTest(field=field):
+                self.run_gate(with_rg=True, corrupt_cutoff_field=field, corrupt_cutoff_value=value)
 
     def test_valid_but_undocumented_cutoff_hash_is_rejected(self):
         self.run_gate(

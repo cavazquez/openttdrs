@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Build reproducible del oráculo visual OpenTTD 15.3 (#240).
+# Build reproducible del oráculo visual OpenTTD (#240).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/openttd_reference.sh
+source "$ROOT/scripts/lib/openttd_reference.sh"
+TAG="$(openttd_manifest_get "$ROOT" tag)"
 SOURCE="${OPENTTD_REFERENCE_SOURCE:-${ROOT}/reference/openttd-upstream}"
-BUILD="${OPENTTD_REFERENCE_BUILD:-/tmp/openttdrs-openttd-15.3}"
+BUILD="${OPENTTD_REFERENCE_BUILD:-/tmp/openttdrs-openttd-$TAG}"
 BASESET="${ROOT}/.deps/openttd-baseset/opengfx-8.0"
-EXPECTED_COMMIT="14ec60f248547d4d062a1160f0fc26d742319888"
+EXPECTED_COMMIT="$(openttd_manifest_get "$ROOT" commit)"
 
 if [[ ! -f "${SOURCE}/CMakeLists.txt" ]]; then
   echo "No existe el checkout OpenTTD: ${SOURCE}" >&2
@@ -32,7 +35,7 @@ cmake -S "${SOURCE}" -B "${BUILD}" -G "Unix Makefiles" \
   -DOPTION_USE_ASSERTS=OFF
 cmake --build "${BUILD}" --target openttd --parallel "${OPENTTD_BUILD_JOBS:-4}"
 
-# `opntitle.dat` de 15.3 usa compresión LZMA. Una build gráfica puede enlazar
+# `opntitle.dat` usa compresión LZMA. Una build gráfica puede enlazar
 # correctamente y aun así no servir como oráculo si falta el loader.
 if ! ldd "${BUILD}/openttd" | grep -q 'liblzma'; then
   echo "La build no tiene soporte LZMA; instala liblzma-dev y vuelve a configurarla." >&2
@@ -45,9 +48,9 @@ for file in opengfx.obg ogfx1_base.grf ogfxc_arctic.grf ogfxe_extra.grf \
   cp "${BASESET}/${file}" "${BUILD}/baseset/${file}"
 done
 
-version_output="$(${BUILD}/openttd --version || true)"
+version_output="$("${BUILD}/openttd" --version 2>&1 || true)"
 version="${version_output%%$'\n'*}"
-if [[ "${version}" != "OpenTTD 15.3" ]]; then
+if [[ "${version}" != "OpenTTD $TAG" ]]; then
   echo "Versión inesperada: ${version}" >&2
   exit 1
 fi

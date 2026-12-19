@@ -20,6 +20,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -58,10 +59,11 @@ ROW = re.compile(
 def default_source_dir() -> Path | None:
     """Localiza el pin o la caché que prepara ``descargar_graficos.sh``."""
     configured = os.environ.get("OPENTTDRS_OPENTTD_EXTRA_DIR")
+    commit = json.loads((ROOT / "docs/parity/openttd-reference.json").read_text())["commit"]
     candidates = [
         Path(configured) if configured else None,
         ROOT / "reference" / "openttd-upstream" / "media" / "baseset" / "openttd",
-        ROOT / ".downloads" / "openttd" / "openttd-extra-15.3",
+        ROOT / ".downloads" / "openttd" / f"openttd-extra-{commit}",
     ]
     return next(
         (
@@ -137,7 +139,7 @@ def generated_rust(
     lines = [
         "//! GENERADO por scripts/extract_rail_tunnel_base_sprites.py — no editar a mano.\n",
         "//!\n",
-        "//! Fallback Action5 0x17 de `openttd.grf` (OpenTTD 15.3).\n\n",
+        "//! Fallback Action5 0x17 de `openttd.grf`.\n\n",
         f"pub const SPR_RAILTYPE_TUNNEL_BASE: u32 = {SPR_RAILTYPE_TUNNEL_BASE};\n",
         "pub const RAIL_TUNNEL_BASE_CLIMATE_COUNT: usize = 4;\n",
         "pub const RAIL_TUNNEL_BASE_SPRITE_COUNT: usize = 16;\n\n",

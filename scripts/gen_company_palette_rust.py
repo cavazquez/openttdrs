@@ -65,13 +65,7 @@ NAMES = [
 
 
 def load_dos_palette() -> list[tuple[int, int, int]]:
-    if PALETTES_H.is_file():
-        text = PALETTES_H.read_text(encoding="utf-8", errors="replace")
-    else:
-        import urllib.request
-
-        url = "https://raw.githubusercontent.com/OpenTTD/OpenTTD/master/src/table/palettes.h"
-        text = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", errors="replace")
+    text = PALETTES_H.read_text(encoding="utf-8")
     start = text.index("static const Palette _palette")
     end = text.index("};", start)
     block = text[start:end]

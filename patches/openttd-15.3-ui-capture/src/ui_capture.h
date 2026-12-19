@@ -1,6 +1,6 @@
 /*
  * UI capture driver for openttdrs visual parity (#297, #299, #300, #301, #302).
- * Applied onto OpenTTD 15.3 at docs/parity/openttd-reference.json.
+ * Applied onto OpenTTD 15.3 at docs/parity/openttd-reference-15.3.json.
  */
 
 #ifndef OPENTTDRS_UI_CAPTURE_H

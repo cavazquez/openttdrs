@@ -468,7 +468,7 @@ mod tests {
             decoder.try_read(&mut reader),
             Err(NetError::Protocol(message)) if message.contains("frame too large")
         ));
-        assert!(decoder.payload.is_empty());
+        assert_eq!(decoder.payload, [] as [u8; 0]);
         assert!(decoder.payload_len.is_none());
     }
 

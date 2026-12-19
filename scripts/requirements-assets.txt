@@ -6,5 +6,9 @@
 #
 # Alternativa con pip (si falta: sudo apt-get install -y python3-pip):
 #   python3 -m pip install --user -r scripts/requirements-assets.txt
-numpy>=1.24
-Pillow>=10.0
+# Las versiones recientes de NumPy y Pillow exigen Python 3.12 y 3.11.
+# En intérpretes anteriores pip elige la última versión compatible.
+numpy==2.5.5 ; python_version >= "3.12"
+numpy>=1.24 ; python_version < "3.12"
+Pillow==13.0.0 ; python_version >= "3.11"
+Pillow>=10.0 ; python_version < "3.11"

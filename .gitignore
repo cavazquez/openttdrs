@@ -24,6 +24,7 @@ target-agent
 
 # Código de referencia (no versionar el clone completo)
 /reference/openttd-upstream/
+/reference/openttd-15.3-oracle/
 /reference/ecosystem/
 
 # Assets descargados por los scripts (gráficos y sonidos)
@@ -56,6 +57,7 @@ target-agent
 !tests/fixtures/**/*.json
 # Manifiesto pin OpenTTD (#109)
 !docs/parity/openttd-reference.json
+!docs/parity/openttd-reference-15.3.json
 # Manifiesto de contratos del agregado V1 (#603).
 !docs/parity/v1-contract-manifest.json
 # Manifiesto de artefactos visuales por familia (#297).

@@ -16,8 +16,8 @@
 # Uso:
 #   ./scripts/descargar_graficos.sh --8bpp
 #   ./scripts/descargar_graficos.sh --32bpp
-#   OPENGFX_VERSION=7.1 ./scripts/descargar_graficos.sh --8bpp
-#   OPENGFX2_TAG=0.8.1 ./scripts/descargar_graficos.sh --32bpp
+#   OPENGFX_VERSION=8.0 ./scripts/descargar_graficos.sh --8bpp
+#   OPENGFX2_TAG=0.9 ./scripts/descargar_graficos.sh --32bpp
 set -euo pipefail
 
 usage() {
@@ -34,7 +34,7 @@ Opciones:
 Notas:
   - Debés elegir exactamente una opción de modo.
   - OPENGFX_VERSION aplica a --8bpp y al side-cache 8bpp de --32bpp.
-  - OPENGFX2_TAG aplica solo a --32bpp (release GitHub, p. ej. 0.8.1).
+  - OPENGFX2_TAG aplica solo a --32bpp (release GitHub, p. ej. 0.9).
   - Si --32bpp falla con \"tar: Fin de archivo inesperada\", borrá el .tar en
     .downloads/openttd/ y volvé a ejecutar (el script también detecta tars inválidos).
   - --32bpp deja OpenGFX clásico en assets/opengfx/.signal-src-8bpp/ solo para
@@ -84,18 +84,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${OPENGFX_VERSION:-8.0}"
 DEST="${ROOT}/assets/opengfx"
 DOWNLOADS_DIR="${ROOT}/.downloads/openttd"
-OPENGFX2_TAG="${OPENGFX2_TAG:-0.8.1}"
+OPENGFX2_TAG="${OPENGFX2_TAG:-0.9}"
 # `openttd.grf` es el fallback que OpenTTD carga además de cualquier baseset.
 # Mantenerlo en la misma revisión que el oráculo evita que Action5 0x09
 # (flechas de calles de sentido único) dependa por accidente de OpenGFX.
-OPENTTD_EXTRA_REF="${OPENTTD_EXTRA_REF:-15.3}"
+# shellcheck source=lib/openttd_reference.sh
+source "${ROOT}/scripts/lib/openttd_reference.sh"
+OPENTTD_EXTRA_REF="${OPENTTD_EXTRA_REF:-$(openttd_manifest_get "$ROOT" commit)}"
 OPENTTD_EXTRA_CACHE="${DOWNLOADS_DIR}/openttd-extra-${OPENTTD_EXTRA_REF}"
 CDN_8BPP="https://cdn.openttd.org/opengfx-releases/${VERSION}/opengfx-${VERSION}-all.zip"
 if [[ "${OPENGFX2_TAG}" == v0.1 ]]; then
   CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/opengfx2_32ez.tar"
   TAR_CACHE_32BPP="${DOWNLOADS_DIR}/opengfx2-${OPENGFX2_TAG}-32ez.tar"
 else
-  CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/OpenGFX2_HighDef-${OPENGFX2_TAG}.tar"
+  # El archivo de 0.9 usa la fecha y el commit de la compilación.
+  archive_version="$OPENGFX2_TAG"
+  if [[ "$OPENGFX2_TAG" == 0.9 ]]; then
+    archive_version=20261202-main-ge51dbe9556
+  fi
+  CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/OpenGFX2_HighDef-${archive_version}.tar"
   TAR_CACHE_32BPP="${DOWNLOADS_DIR}/opengfx2-${OPENGFX2_TAG}-highdef.tar"
 fi
 ZIP_CACHE_8BPP="${DOWNLOADS_DIR}/opengfx-${VERSION}-all.zip"
@@ -129,7 +136,8 @@ mkdir -p "${DOWNLOADS_DIR}"
 # su side-cache de señales.
 ensure_openttd_oneway_source() {
   local reference_dir="${ROOT}/reference/openttd-upstream/media/baseset/openttd"
-  if [[ -f "${reference_dir}/oneway.nfo" && -f "${reference_dir}/oneway.png" \
+  if [[ "$(git -C "$reference_dir" rev-parse HEAD 2>/dev/null || true)" == "$OPENTTD_EXTRA_REF" \
+        && -f "${reference_dir}/oneway.nfo" && -f "${reference_dir}/oneway.png" \
         && -f "${reference_dir}/tunnel_portals.nfo" && -f "${reference_dir}/tunnel_portals.png" ]]; then
     OPENTTD_ONEWAY_SOURCE_DIR="${reference_dir}"
     echo "Fallback Action5 0x09/0x17: usando pin OpenTTD local (${OPENTTD_ONEWAY_SOURCE_DIR})"
@@ -283,6 +291,19 @@ if [[ "${GRAPHICS_MODE}" == "32bpp" ]]; then
   else
     echo "OpenGFX2 32bpp ya descargado en ${TAR_CACHE_32BPP}"
   fi
+  if [[ "$OPENGFX2_TAG" == 0.9 ]]; then
+    python3 - "$TAR_CACHE_32BPP" <<'PYHASH'
+import hashlib
+import sys
+
+digest = hashlib.sha256()
+with open(sys.argv[1], "rb") as archive:
+    for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+        digest.update(chunk)
+if digest.hexdigest() != "3615a542fa22799c90d6740f2340737274c05c84e5ec7a7227424b192670ee87":
+    sys.exit(f"SHA-256 incorrecto para OpenGFX2 HighDef 0.9 en {sys.argv[1]}")
+PYHASH
+  fi
   if ! tar -tf "${TAR_CACHE_32BPP}" >/dev/null 2>&1; then
     echo "ERROR: ${TAR_CACHE_32BPP} no es un tar válido tras la descarga." >&2
     echo "Borralo manualmente y reintentá (o probá otra red / OPENGFX2_TAG)." >&2
@@ -419,6 +440,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(os.environ["OPENTTDRS_REPO_ROOT"]) / "scripts"))
 from nfo_sprite_meta import parse_global_sprite_rects
+from pillow_compat import flattened_data
 from opengfx_palette import dematte_legacy_colorkey, indexed_dos_to_rgba
 
 sprites_dir = Path(os.environ["SPRITES_DIR"])
@@ -444,7 +466,7 @@ def load_sheet(png_path: Path) -> Image.Image:
             img_rgba = img.convert("RGBA")
             if transparent_rgb is not None:
                 data = []
-                for r, g, b, a in img_rgba.getdata():
+                for r, g, b, a in flattened_data(img_rgba):
                     if (r, g, b) == transparent_rgb:
                         data.append((0, 0, 0, 0))
                     else:
@@ -501,7 +523,7 @@ def dematte_cyan_transparency(img: Image.Image) -> Image.Image:
     """Convierte cian opaco (índice de agua en paleta) a alpha 0 en edificios de estación."""
     src = img.convert("RGBA")
     data = []
-    for r, g, b, a in src.getdata():
+    for r, g, b, a in flattened_data(src):
         if a > 0 and b >= 170 and g >= 140 and r <= 140:
             data.append((0, 0, 0, 0))
         else:
@@ -513,7 +535,7 @@ def dematte_cc_blue_mask(img: Image.Image) -> Image.Image:
     """OpenTTD CC recolour (0,0,255) → transparente en vehículos 32bpp sin pre-tintar."""
     src = img.convert("RGBA")
     data = []
-    for r, g, b, a in src.getdata():
+    for r, g, b, a in flattened_data(src):
         if a > 0 and r == 0 and g == 0 and b == 255:
             data.append((0, 0, 0, 0))
         else:
@@ -1068,17 +1090,10 @@ for i, sid in enumerate(tree_ids):
 # scripts/gen_road_stop_gfx_data.py
 # Listar IDs: scripts/list_industry_sprite_ids.py
 # =============================================================================
-def load_industry_sprite_ids() -> list[int]:
-    root = Path(os.environ["OPENTTDRS_REPO_ROOT"])
-    gen = root / "crates" / "openttdrs-client" / "src" / "sprites" / "industry_gfx_data_generated.rs"
-    text = gen.read_text(encoding="utf-8")
-    ids = set(int(x) for x in re.findall(r"ground_sprite_id:\s*(\d+)", text))
-    ids |= set(int(x) for x in re.findall(r"sprite_id:\s*(\d+)", text))
-    ids.discard(0)
-    return sorted(ids)
+# Incluir también las piezas animadas de INDUSTRY_DRAW_PROC_SPRITE_IDS.
+from crop_missing_industry_pngs import industry_sprite_ids
 
-
-INDUSTRY_SPRITE_IDS = load_industry_sprite_ids()
+INDUSTRY_SPRITE_IDS = industry_sprite_ids(Path(os.environ["OPENTTDRS_REPO_ROOT"]))
 
 # Nombres: industry_{sprite_id}.png
 # Nota: se imprimen xrel/yrel del NFO para calibrar INDUSTRY_GFX_DATA en sprites.rs
@@ -1495,9 +1510,8 @@ python3 "$(dirname "$0")/gen_ufo_sprites.py" || true
 # Catenaria Action5 (wires + postes + entradas de túnel) desde ogfxe_extra.
 python3 "$(dirname "$0")/extract_elrail_catenary.py" || true
 # Bloque vanilla Action5 0x0B: overlays, catenaria, túneles y puentes de
-# tranvía. El extractor usa el NFO oficial de openttd.grf cuando está presente
-# (por ejemplo, en reference/openttd-15.3-oracle); código 2 significa que esa
-# referencia opcional no está instalada y conserva los assets descargados.
+# tranvía. El extractor usa tramtracks.nfo de la referencia oficial.
+# El código 2 indica que falta esa fuente opcional.
 python3 "$(dirname "$0")/extract_tramway_sprites.py" || {
   rc=$?
   [[ "$rc" -eq 2 ]] || exit "$rc"

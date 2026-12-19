@@ -633,9 +633,11 @@ Referencia del clon C++; no describe el código de openttdrs.
 
 <!-- fuente: INFORME_ARQUITECTURA_OPENTTD.md -->
 
-> Basado en análisis directo del código fuente en `reference/openttd-upstream/`.
-> Referencia fijada (#109): manifiesto [`parity/openttd-reference.json`](parity/openttd-reference.json)
+> Este informe histórico analiza el código de OpenTTD 15.3.
+> Usa el [manifiesto histórico](parity/openttd-reference-15.3.json)
 > (tag **15.3**, commit `14ec60f248547d4d062a1160f0fc26d742319888`). Ver [`parity/OPENTTD_REFERENCE.md`](PARIDAD.md#referencia-openttd-clonpin).  
+
+> La [auditoría de 16.0](audits/2026-12-19-openttd-16.md) documenta las diferencias de esta versión.
 
 > Licencia upstream: GPL-2.0 (`COPYING.md`). Ver advertencias de licencia al final.
 

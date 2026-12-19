@@ -389,8 +389,8 @@ mod tests {
             priority: 5,
             age: 3,
         });
-        for i in 1..SFX_MIXER_CHANNELS {
-            mixer.slots[i] = Some(MixerSlot {
+        for (i, slot) in mixer.slots.iter_mut().enumerate().skip(1) {
+            *slot = Some(MixerSlot {
                 entity: Entity::from_bits(u64::try_from(i).unwrap_or(1) + 1),
                 priority: 100,
                 age: 0,

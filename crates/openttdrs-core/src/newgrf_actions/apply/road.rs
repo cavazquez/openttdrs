@@ -57,8 +57,7 @@ pub fn apply_newgrf_road_types(state: &mut GameState, search_dirs: &[&Path]) {
             let local_id = u8::try_from(local_idx).unwrap_or(0);
             let views = gfx
                 .views_for_local_id(local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let preview = views.first().cloned();
             // Algunos roadtypes no tienen asignación default: publican sólo
             // grupos Action3 específicos (`ROTSG_BRIDGE`, `ROTSG_OVERLAY`,

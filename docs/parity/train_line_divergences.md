@@ -9,7 +9,7 @@ Metadatos de generación:
 
 - Regenerar: `./scripts/regenerate_parity_reports.sh`
 - Tick: `OTTD_MILLISECONDS_PER_TICK=27` (~37.04 Hz); `REFERENCE_PROGRESS_STEP=112`
-- Pin OpenTTD: [`openttd-reference.json`](openttd-reference.json) (tag **15.3**, `14ec60f24854`)
+- Pin OpenTTD: [`openttd-reference-15.3.json`](openttd-reference-15.3.json) (tag **15.3**, `14ec60f24854`)
 - openttdrs commit: `6bd9bad`
 
 ## Falta la penalización de velocidad del 25 % en curvas (`curve_speed_penalty`)

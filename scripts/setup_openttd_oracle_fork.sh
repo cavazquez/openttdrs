@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Prepara un clon OpenTTD @ pin #109 con el export de snapshots nativo (#110).
+# Prepara una copia de OpenTTD 15.3 con el export de snapshots nativo (#110).
 # Ya no envuelve parse_sav.py (eso era circular).
 #
 # Uso:
@@ -14,8 +14,8 @@ fi
 
 DEST="$1"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=lib/openttd_reference.sh
-source "${ROOT_DIR}/scripts/lib/openttd_reference.sh"
+# shellcheck source=lib/openttd_15_3_reference.sh
+source "${ROOT_DIR}/scripts/lib/openttd_15_3_reference.sh"
 
 URL="${OPENTTD_UPSTREAM_URL:-$(openttd_manifest_get "$ROOT_DIR" url)}"
 EXPECTED="${OPENTTD_UPSTREAM_COMMIT:-$(openttd_manifest_get "$ROOT_DIR" commit)}"
@@ -36,7 +36,7 @@ mkdir -p "$DEST"
 git -C "$DEST" init -q
 git -C "$DEST" remote add origin "$URL"
 git -C "$DEST" fetch --depth 1 origin "${EXPECTED}"
-git -C "$DEST" checkout --force --detach "${EXPECTED}"
+git -C "$DEST" checkout --detach "${EXPECTED}"
 ACTUAL="$(git -C "$DEST" rev-parse HEAD)"
 if [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
   echo "error: HEAD=${ACTUAL} != manifiesto ${EXPECTED}" >&2

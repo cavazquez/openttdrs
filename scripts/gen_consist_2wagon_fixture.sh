@@ -4,10 +4,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=lib/openttd_reference.sh
-source "${ROOT}/scripts/lib/openttd_reference.sh"
+# shellcheck source=lib/openttd_15_3_reference.sh
+source "${ROOT}/scripts/lib/openttd_15_3_reference.sh"
 
-BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}"
+BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}"
 BUILD_DIR="$(dirname "$BIN")"
 BASESET_SRC="${OPENTTDRS_OPENGFX_DIR:-${ROOT}/.deps/openttd-baseset/opengfx-8.0}"
 PREFIX="${OPENTTDRS_DEPS_PREFIX:-${ROOT}/.deps/openttd-prefix}"

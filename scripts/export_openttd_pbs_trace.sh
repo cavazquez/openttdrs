@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=lib/openttd_reference.sh
-source "${ROOT}/scripts/lib/openttd_reference.sh"
+# shellcheck source=lib/openttd_15_3_reference.sh
+source "${ROOT}/scripts/lib/openttd_15_3_reference.sh"
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
   echo "Uso: $0 <partida.sav> <salida.jsonl> [ticks]" >&2
@@ -14,7 +14,7 @@ fi
 SAV="$(realpath "$1")"
 OUT="$(realpath -m "$2")"
 TICKS="${3:-40}"
-BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}"
+BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}"
 COMMIT="$(openttd_manifest_get "$ROOT" commit)"
 BUILD_DIR="$(dirname "$BIN")"
 BASESET_SRC="${OPENTTDRS_OPENGFX_DIR:-${ROOT}/.deps/openttd-baseset/opengfx-8.0}"
@@ -31,7 +31,7 @@ fi
 if [[ ! -x "$BIN" ]]; then
   echo "error: no hay binario OpenTTD parcheado en $BIN" >&2
   echo "  ./patches/openttd-15.3-snapshot-export/integrate.sh" >&2
-  echo "  cmake -B reference/openttd-upstream/build -S reference/openttd-upstream -DOPTION_DEDICATED=ON && cmake --build …" >&2
+  echo "  cmake -B reference/openttd-15.3-oracle/build -S reference/openttd-15.3-oracle -DOPTION_DEDICATED=ON && cmake --build …" >&2
   exit 1
 fi
 

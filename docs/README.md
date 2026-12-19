@@ -1,9 +1,12 @@
 # Documentación — openttdrs
 
-Un archivo vivo por temática. **Dirección actual (2026-09-19):** el corte de
-validación de la alpha está completado después de las entregas #568–#577. El
-escenario guiado usado entonces fue retirado del cliente; sus fixtures técnicos
-permanecen internos. [Auditoría y decisiones de backlog](audits/2026-09-18-direction.md).
+La [auditoría del 19 de diciembre](audits/2026-12-19-openttd-16.md) reúne las pruebas
+con OpenTTD 16.0 y sus límites. Las [tareas activas](PARIDAD.md#paridad-con-openttd-160)
+tienen una prueba de aceptación por cambio.
+
+El 19 de septiembre se completó la validación de la alpha con las entregas
+#568–#577. Los archivos de prueba del escenario guiado se conservan para uso
+interno tras retirar el escenario del cliente. [Auditoría y decisiones de backlog](audits/2026-09-18-direction.md).
 Orden sugerido al entrar:
 
 1. [ARCHITECTURE.md](ARCHITECTURE.md) · [adr/](adr/) — gobierno y capas

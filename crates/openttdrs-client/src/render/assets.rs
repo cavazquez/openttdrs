@@ -1146,12 +1146,12 @@ mod world_assets_tests {
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let assets = WorldAssets::load(&atlas, &mut images);
         assert_eq!(industry_sprite_atlas_name(3924), "terrain_bare.png");
-        for variant in 0..2 {
-            for offset in 0..=18 {
+        for (variant, row) in assets.rocky.iter().enumerate() {
+            for (offset, sprite) in row.iter().enumerate() {
                 let name = rocky_terrain_atlas_name(variant, offset);
                 assert_eq!(
-                    assets.rocky[variant][offset],
-                    atlas.get(&name),
+                    sprite,
+                    &atlas.get(&name),
                     "la variante rocosa {variant}/{offset} debe resolver {name}"
                 );
             }

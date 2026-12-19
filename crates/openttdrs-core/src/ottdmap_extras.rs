@@ -163,8 +163,7 @@ impl OttdmapExtras {
     pub fn jgr_tunnels_from_tnbp(&self) -> Vec<crate::tnbp_decode::JgrTunnelRecord> {
         self.decode_tnbp()
             .and_then(Result::ok)
-            .map(|d| crate::tnbp_decode::jgr_tunnels_from_decoded(&d))
-            .unwrap_or_default()
+            .map_or_default(|d| crate::tnbp_decode::jgr_tunnels_from_decoded(&d))
     }
 
     /// Resumen JSON del blob TNBP (decode + conteos); `None` si no hay footer.

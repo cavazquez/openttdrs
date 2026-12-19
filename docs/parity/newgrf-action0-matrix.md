@@ -1,7 +1,7 @@
 # Matriz Action0 / Action3 / Action5 (OpenTTD 15.3)
 
 Referencia fijada: commit `14ec60f248547d4d062a1160f0fc26d742319888`, en
-`reference/openttd-upstream/src/newgrf/`.
+`reference/openttd-15.3-oracle/src/newgrf/`.
 
 Callbacks (CBID) y storage/triggers: ver
 [`newgrf-callback-matrix.md`](newgrf-callback-matrix.md) (#228).

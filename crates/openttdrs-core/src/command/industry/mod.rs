@@ -794,17 +794,13 @@ pub fn place_industry_spec_def_layout_sandbox(
         &state.cargo_spec_catalog,
     );
     state.industries.push(industry);
-    let initial_animation_tiles = state
-        .industries
-        .last()
-        .map(|industry| {
-            if industry.tiles.is_empty() {
-                vec![industry.pos]
-            } else {
-                industry.tiles.clone()
-            }
-        })
-        .unwrap_or_default();
+    let initial_animation_tiles = state.industries.last().map_or_default(|industry| {
+        if industry.tiles.is_empty() {
+            vec![industry.pos]
+        } else {
+            industry.tiles.clone()
+        }
+    });
     let animation_dirty =
         crate::map::trigger_newgrf_industry_animation_with_world_and_extra_and_cargo_catalog(
             &mut state.map,

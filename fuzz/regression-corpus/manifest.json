@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "toolchain": "nightly-2026-07-31",
-  "generator": "libFuzzer -merge=1 over fuzz/corpus; generated 2026-08-20",
+  "toolchain": "nightly-2026-12-19",
+  "generator": "libFuzzer -merge=1 over fuzz/corpus; generated 2026-08-20 with nightly-2026-07-31",
   "targets": {
     "sav_load": {
       "files": 333,

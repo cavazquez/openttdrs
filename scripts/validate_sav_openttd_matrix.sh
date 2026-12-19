@@ -26,7 +26,24 @@ ROUNDTRIP_FIXTURES=(mvp_openttd_rich.sav)
 export OPENTTDRS_REQUIRE_OPENTTD=1
 export OPENTTDRS_OTTD_LOG_DIR="$LOG_DIR"
 export OPENTTDRS_OTTD_ARTIFACT_DIR="$ARTIFACT_DIR"
-OPENTTD_VERSION="${OPENTTDRS_OTTD_VERSION:-15.3}"
+# shellcheck source=lib/openttd_reference.sh
+source "$ROOT/scripts/lib/openttd_reference.sh"
+OPENTTD_VERSION="$(openttd_manifest_get "$ROOT" tag)"
+OPENTTDRS_EXPECTED_SAVE_VERSION="$(openttd_manifest_get "$ROOT" savegame_version)"
+export OPENTTDRS_EXPECTED_SAVE_VERSION
+if [[ "${OPENTTDRS_OTTD_VERSION:-$OPENTTD_VERSION}" != "$OPENTTD_VERSION" ]]; then
+  echo "FAIL: la versión solicitada no coincide con el manifiesto ($OPENTTD_VERSION)" >&2
+  exit 1
+fi
+if [[ -z "${OPENTTD:-}" && -x "$ROOT/reference/openttd-upstream/build/openttd" ]]; then
+  export OPENTTD="$ROOT/reference/openttd-upstream/build/openttd"
+fi
+version_output="$("${OPENTTD:-openttd}" --version 2>&1 || true)"
+actual="${version_output%%$'\n'*}"
+if [[ "$actual" != "OpenTTD $OPENTTD_VERSION" ]]; then
+  echo "FAIL: se exige OpenTTD $OPENTTD_VERSION, el binario informa '$actual'" >&2
+  exit 1
+fi
 
 for index in "${!LOAD_FIXTURES[@]}"; do
   fixture="${LOAD_FIXTURES[$index]}"

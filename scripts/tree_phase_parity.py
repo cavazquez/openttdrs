@@ -160,12 +160,12 @@ def require_file(path: Path, label: str) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-upstream/build/openttd")
+    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-15.3-oracle/build/openttd")
     parser.add_argument("--candidate-bin", type=Path)
     parser.add_argument(
         "--reference-commit",
         default=os.environ.get("OPENTTDRS_REFERENCE_COMMIT"),
-        help="commit del checkout OpenTTD (default: docs/parity/openttd-reference.json)",
+        help="commit del checkout OpenTTD (default: docs/parity/openttd-reference-15.3.json)",
     )
     parser.add_argument("--size", type=int, default=64, help="lado del mapa (default: 64)")
     parser.add_argument("--seed", type=int, default=1_330_935_378, help="seed de OpenTTD")

@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FUZZ_TOOLCHAIN="${FUZZ_TOOLCHAIN:-nightly-2026-07-31}"
+FUZZ_TOOLCHAIN="${FUZZ_TOOLCHAIN:-nightly-2026-12-19}"
 
 cd "$ROOT/fuzz"
 

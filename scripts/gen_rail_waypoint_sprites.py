@@ -2,19 +2,14 @@
 """Extrae waypoints ferroviarios al estilo OpenGFX2+ Stations.
 
 OpenTTD con OpenGFX2 suele activar el NewGRF ``ogfx2_stations.grf``, que define
-las casetas con ballast (sprites 19–20 eje X, 23–24 eje Y). El GRF *extra*
-base (4974–4977) solo trae toldos planos de fallback.
-
-Salida (alias compatibles con ``SPR_WAYPOINT_*`` + toldos CC ogfx2):
-- ``rail_4974.png`` / ``rail_4975.png`` ← estaciones 19 / 20 (cuerpo X)
-- ``rail_4978.png`` / ``rail_4979.png`` ← estaciones 21 / 22 (toldo CC X)
-- ``rail_4976.png`` / ``rail_4977.png`` ← estaciones 23 / 24 (cuerpo Y)
-- ``rail_4980.png`` / ``rail_4981.png`` ← estaciones 25 / 26 (toldo CC Y)
+las casetas con ballast en los dos ejes y sus toldos con color de compañía.
+En 0.9 empiezan en 110. Las copias locales antiguas empiezan en 19.
 
 Uso: python3 scripts/gen_rail_waypoint_sprites.py
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -32,19 +27,23 @@ COMPANY_DATA = (
     REPO / "crates/openttdrs-client/src/sprites/company_palette_data_generated.rs"
 )
 STATIONS_GRF_URL = (
-    "https://github.com/OpenTTD/OpenGFX2/releases/download/v0.6/ogfx2_stations.grf"
+    "https://github.com/OpenTTD/OpenGFX2/releases/download/0.9/ogfx2_stations.grf"
 )
 
-# (sprite_id salida OpenTTD, sprite_id ogfx2_stations, etiqueta)
+# La versión anterior descargaba 0.6 sin distinguirla de una copia personalizada.
+LEGACY_STATIONS_SHA256 = "b7ba6ab54248bdcd38d0889ce1aec87fdae2a46e14a79c95e1ddf97df0391833"
+STATIONS_SHA256 = "9999d494e09d2b3b96cd5e1365825da6fab627c15477d6748ff7ee50d9905b69"
+
+# (sprite de salida, desplazamiento en el bloque de casetas, etiqueta)
 WAYPOINT_EXPORTS: list[tuple[int, int, str]] = [
-    (4974, 19, "X oeste"),
-    (4975, 20, "X este"),
-    (4978, 21, "X toldo oeste"),
-    (4979, 22, "X toldo este"),
-    (4976, 23, "Y oeste"),
-    (4977, 24, "Y este"),
-    (4980, 25, "Y toldo oeste"),
-    (4981, 26, "Y toldo este"),
+    (4974, 0, "X oeste"),
+    (4975, 1, "X este"),
+    (4978, 2, "X toldo oeste"),
+    (4979, 3, "X toldo este"),
+    (4976, 4, "Y oeste"),
+    (4977, 5, "Y este"),
+    (4980, 6, "Y toldo oeste"),
+    (4981, 7, "Y toldo este"),
 ]
 
 ROW_RE = re.compile(
@@ -144,19 +143,26 @@ def ensure_stations_grf() -> Path:
         REPO / "assets" / "opengfx" / "ogfx2_stations.grf",
         REPO / "assets" / "opengfx" / "opengfx2-32ez" / "ogfx2_stations.grf",
     ):
-        if candidate.is_file():
+        if candidate.is_file() and hashlib.sha256(candidate.read_bytes()).hexdigest() != LEGACY_STATIONS_SHA256:
             return candidate
-    dest = REPO / "assets" / "opengfx" / "ogfx2_stations.grf"
+    dest = REPO / ".downloads/openttd/opengfx2-stations-0.9/ogfx2_stations.grf"
+    if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == STATIONS_SHA256:
+        return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Descargando ogfx2_stations.grf…")
-    urllib.request.urlretrieve(STATIONS_GRF_URL, dest)
+    print("Descargando OpenGFX2 Stations 0.9…")
+    with urllib.request.urlopen(STATIONS_GRF_URL, timeout=30) as response:
+        data = response.read()
+    if hashlib.sha256(data).hexdigest() != STATIONS_SHA256:
+        sys.exit("La descarga de OpenGFX2 Stations 0.9 no coincide con el SHA-256 publicado")
+    dest.write_bytes(data)
     return dest
 
 
 def decode_stations_grf(grf: Path) -> Path:
     out = REPO / "assets" / "opengfx" / ".ogfx2_stations_decode"
     nfo = out / "sprites" / "ogfx2_stations.nfo"
-    if nfo.is_file():
+    cached = out / "ogfx2_stations.grf"
+    if nfo.is_file() and cached.is_file() and cached.read_bytes() == grf.read_bytes():
         return out / "sprites"
     if shutil.which("grfcodec") is None:
         sys.exit("grfcodec no encontrado (necesario para decodificar ogfx2_stations.grf)")
@@ -204,6 +210,13 @@ def export_sprite(
     print(f"  rail_{dst_sid}.png <- ogfx2_stations #{src_sid} ({w}x{h}, {label})")
 
 
+def waypoint_base(rows: dict[int, tuple[str, int, int, int, int]]) -> int:
+    for base in (110, 19):
+        if all(base + offset in rows for _, offset, _ in WAYPOINT_EXPORTS):
+            return base
+    sys.exit("Falta el bloque completo de ocho sprites de waypoint en ogfx2_stations.nfo")
+
+
 def main() -> None:
     grf = ensure_stations_grf()
     sprites_dir = decode_stations_grf(grf)
@@ -211,8 +224,9 @@ def main() -> None:
     if not nfo.is_file():
         sys.exit(f"no se generó {nfo}")
     rows = parse_rows(nfo)
-    for dst_sid, src_sid, label in WAYPOINT_EXPORTS:
-        export_sprite(rows, src_sid, dst_sid, label)
+    base = waypoint_base(rows)
+    for dst_sid, offset, label in WAYPOINT_EXPORTS:
+        export_sprite(rows, base + offset, dst_sid, label)
     print(f"Waypoints (ogfx2_stations) listos en {TILES}/")
 
 

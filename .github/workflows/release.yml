@@ -96,11 +96,11 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     env:
-      OPENTTD_VERSION: "15.3"
-      OPENTTD_ARCHIVE: openttd-15.3-linux-generic-amd64.tar.xz
-      OPENTTD_SHA256: f49eb25d61b00f8f4d332fee02b530ad75552d1efb8f2bb01e7ca5e6540fe059
-      OPENGFX_ARCHIVE: opengfx-7.1-all.zip
-      OPENGFX_SHA256: 928fcf34efd0719a3560cbab6821d71ce686b6315e8825360fba87a7a94d7846
+      OPENTTD_VERSION: "16.0"
+      OPENTTD_ARCHIVE: openttd-16.0-linux-generic-amd64.tar.xz
+      OPENTTD_SHA256: a9d5e76a4fd202b1674640cba185dc42cb4032865e8c21da5d1ec931bc629edb
+      OPENGFX_ARCHIVE: opengfx-8.0-all.zip
+      OPENGFX_SHA256: 43a0c1dabf39cb865394f3a6cc36d4da5c10ecfaaf55652043104806810903be
     steps:
       - uses: actions/checkout@v7
 
@@ -113,16 +113,16 @@ jobs:
       - name: Caché de compilación sccache
         uses: ./.github/composite/sccache
 
-      - name: Recuperar OpenTTD 15.3 oficial desde caché
+      - name: Recuperar OpenTTD 16.0 oficial desde caché
         id: openttd-cache
         uses: actions/cache@v6
         with:
           path: |
-            ~/.cache/openttdrs/openttd-15.3-linux-generic-amd64.tar.xz
-            ~/.cache/openttdrs/opengfx-7.1-all.zip
-          key: openttd-15.3-opengfx-7.1-f49eb25d61b0-928fcf34efd0
+            ~/.cache/openttdrs/openttd-16.0-linux-generic-amd64.tar.xz
+            ~/.cache/openttdrs/opengfx-8.0-all.zip
+          key: openttd-16.0-opengfx-8.0-a9d5e76a4fd2-43a0c1dabf39
 
-      - name: Descargar y verificar OpenTTD 15.3 oficial
+      - name: Descargar y verificar OpenTTD 16.0 oficial
         if: steps.openttd-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.cache/openttdrs
@@ -130,7 +130,7 @@ jobs:
             "https://cdn.openttd.org/openttd-releases/${OPENTTD_VERSION}/${OPENTTD_ARCHIVE}" \
             --output ~/.cache/openttdrs/${OPENTTD_ARCHIVE}
           curl --fail --location --retry 3 --retry-all-errors \
-            "https://cdn.openttd.org/opengfx-releases/7.1/${OPENGFX_ARCHIVE}" \
+            "https://cdn.openttd.org/opengfx-releases/8.0/${OPENGFX_ARCHIVE}" \
             --output ~/.cache/openttdrs/${OPENGFX_ARCHIVE}
           echo "${OPENTTD_SHA256}  $HOME/.cache/openttdrs/${OPENTTD_ARCHIVE}" | sha256sum --check --strict
           echo "${OPENGFX_SHA256}  $HOME/.cache/openttdrs/${OPENGFX_ARCHIVE}" | sha256sum --check --strict
@@ -147,14 +147,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/openttd-validation/opengfx"
           unzip -q "$HOME/.cache/openttdrs/${OPENGFX_ARCHIVE}" -d "$RUNNER_TEMP/openttd-validation/opengfx"
           mkdir -p "$RUNNER_TEMP/openttd-validation/baseset"
-          tar -xf "$RUNNER_TEMP/openttd-validation/opengfx/opengfx-7.1.tar" -C "$RUNNER_TEMP/openttd-validation/baseset" --strip-components=1
+          tar -xf "$RUNNER_TEMP/openttd-validation/opengfx/opengfx-8.0.tar" -C "$RUNNER_TEMP/openttd-validation/baseset" --strip-components=1
           test -x "$RUNNER_TEMP/openttd-validation/openttd"
           test -f "$RUNNER_TEMP/openttd-validation/baseset/opengfx.obg"
 
       - name: Load y roundtrip SAV sin SKIP
         env:
           OPENTTD: ${{ runner.temp }}/openttd-validation/openttd
-          OPENTTDRS_OTTD_VERSION: "15.3"
+          OPENTTDRS_OTTD_VERSION: "16.0"
           OPENTTDRS_OTTD_ARTIFACT_DIR: artifacts/openttd-validation
         run: ./scripts/validate_sav_openttd_matrix.sh
 
@@ -162,7 +162,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: openttd-15.3-sav-validation
+          name: openttd-16.0-sav-validation
           retention-days: 14
           if-no-files-found: error
           path: artifacts/openttd-validation
@@ -196,14 +196,14 @@ jobs:
       - name: Instalar Rust fijado
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.98.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
 
       - name: Caché de compilación sccache
         uses: ./.github/composite/sccache
 
       - name: Caché Cargo
-        uses: Swatinem/rust-cache@v2.9.2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           # No mezclar artefactos nativos entre el baseline GLIBC 2.35 y 24.04.
           shared-key: release-${{ matrix.os }}-${{ matrix.target }}

@@ -28,10 +28,8 @@ else
 fi
 OUT_NAME="openttdrs_resaved"
 OUT_SAV=""
-DEDICATED_ARGS=(-D)
-if [[ -n "${OPENTTD_SMOKE_PORT:-}" ]]; then
-  DEDICATED_ARGS=(-D ":${OPENTTD_SMOKE_PORT}")
-fi
+# Estas partidas de prueba sólo necesitan una conexión local.
+DEDICATED_ARGS=(-D "127.0.0.1:${OPENTTD_SMOKE_PORT:-3979}" -d sl=2)
 
 if [[ -z "${OPENTTD:-}" ]]; then
   if [[ -x "$ROOT/reference/openttd-upstream/build/openttd" ]]; then
@@ -70,7 +68,7 @@ if [[ "${OPENTTDRS_V1_SAV_ORDL:-0}" == "1" ]]; then
   export OPENTTDRS_V1_SAV_ORDL_EVIDENCE="$ORDL_EVIDENCE"
   export OPENTTDRS_V1_CANDIDATE_SHA="$(git -C "$ROOT" rev-parse HEAD)"
   cd "$ROOT"
-  cargo test -p openttdrs-core --test sav_v1_ordl_roundtrip \
+  cargo test --locked --profile "${CARGO_PROFILE:-dev}" -p openttdrs-core --test sav_v1_ordl_roundtrip \
     prepares_v1_edited_station_order_for_native_resave -- --exact --nocapture
   [[ -s "$EDITED_SAV" ]] || { echo "FAIL: falta SAV ORDL editado" >&2; exit 1; }
   [[ -s "$ORDL_EVIDENCE" ]] || { echo "FAIL: falta evidencia ORDL" >&2; exit 1; }
@@ -131,6 +129,19 @@ if [[ -n "${OPENTTDRS_OTTD_ARTIFACT_DIR:-}" ]]; then
   fi
 fi
 
+if [[ -n "${OPENTTDRS_EXPECTED_SAVE_VERSION:-}" ]]; then
+  python3 - "$OUT_SAV" "$OPENTTDRS_EXPECTED_SAVE_VERSION" <<'CHECK_SAV'
+from pathlib import Path
+import sys
+
+with Path(sys.argv[1]).open("rb") as file:
+    version = int.from_bytes(file.read(8)[4:6], "big")
+if version != int(sys.argv[2]):
+    raise SystemExit(f"FAIL: versión SAV {version}, se esperaba {sys.argv[2]}")
+print(f"OK: OpenTTD escribió SAV {version}")
+CHECK_SAV
+fi
+
 # 3) Import openttdrs + assert subconjunto (strict si el input es el fixture rico).
 export OPENTTDRS_ROUNDTRIP_SAV="$OUT_SAV"
 if [[ "$(basename "$SOURCE_SAV")" == "mvp_openttd_rich.sav" ]]; then
@@ -138,11 +149,11 @@ if [[ "$(basename "$SOURCE_SAV")" == "mvp_openttd_rich.sav" ]]; then
 fi
 
 cd "$ROOT"
-cargo test -p openttdrs-core --test sav_openttd_roundtrip_subset \
+cargo test --locked --profile "${CARGO_PROFILE:-dev}" -p openttdrs-core --test sav_openttd_roundtrip_subset \
   openttd_resaved_preserves_declared_subset -- --exact --nocapture
 
 if [[ "${OPENTTDRS_V1_SAV_ORDL:-0}" == "1" ]]; then
-  cargo test -p openttdrs-core --test sav_v1_ordl_roundtrip \
+  cargo test --locked --profile "${CARGO_PROFILE:-dev}" -p openttdrs-core --test sav_v1_ordl_roundtrip \
     native_resave_preserves_v1_edited_station_order -- --exact --nocapture
 fi
 

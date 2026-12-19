@@ -1552,8 +1552,7 @@ impl GameState {
         self.runtime
             .parity
             .as_mut()
-            .map(crate::parity::ParityTracer::drain_records)
-            .unwrap_or_default()
+            .map_or_default(crate::parity::ParityTracer::drain_records)
     }
 
     /// Habilita muestras efímeras del timer diario de industrias.

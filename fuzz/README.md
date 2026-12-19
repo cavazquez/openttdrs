@@ -9,7 +9,7 @@ deben ser descartados por esa minimización.
 El gate corto que corre en cada PR se puede reproducir con:
 
 ```bash
-FUZZ_TOOLCHAIN=nightly-2026-07-31 ./scripts/replay_fuzz_regressions.sh
+FUZZ_TOOLCHAIN=nightly-2026-12-19 ./scripts/replay_fuzz_regressions.sh
 ```
 
 El workflow semanal `fuzz.yml` parte del mismo corpus y sigue buscando casos

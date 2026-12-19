@@ -13,8 +13,8 @@
 [![CI](https://github.com/cavazquez/openttdrs/actions/workflows/ci.yml/badge.svg)](https://github.com/cavazquez/openttdrs/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/cavazquez/openttdrs/graph/badge.svg)](https://codecov.io/gh/cavazquez/openttdrs)
 [![Licencia GPL-2.0-only](https://img.shields.io/badge/licencia-GPL--2.0--only-blue.svg)](LICENSE)
-[![Rust MSRV](https://img.shields.io/badge/rust-1.98%2B-orange.svg)](https://doc.rust-lang.org/stable/releases.html)
-[![Bevy](https://img.shields.io/badge/Bevy-0.20.0-C659D4.svg)](https://bevyengine.org/)
+[![Rust MSRV](https://img.shields.io/badge/rust-1.100.1%2B-orange.svg)](https://doc.rust-lang.org/stable/releases.html)
+[![Bevy](https://img.shields.io/badge/Bevy-0.20.1-C659D4.svg)](https://bevyengine.org/)
 [![Snap Store](https://snapcraft.io/openttdrs/badge.svg)](https://snapcraft.io/openttdrs)
 [![Inspiración OpenTTD](https://img.shields.io/badge/inspiración-OpenTTD-5a3.svg)](https://www.openttd.org/)
 
@@ -26,9 +26,11 @@ La alpha pública actual es [`0.1.0-alpha.6`](https://github.com/cavazquez/opent
 
 **Gobierno:** [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [ADRs](docs/adr/)
 
-**Última actualización:** 2026-10-11
+**Última actualización** · 2026-12-19
 
 ---
+
+La referencia actual es [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). La [auditoría de compatibilidad](docs/audits/2026-12-19-openttd-16.md) detalla los casos probados y las tareas abiertas. El [plan de jugabilidad](docs/parity/jugabilidad-16.md) propone cómo comparar los controles, la cámara y el ritmo de la partida con la flota completa de Kale.
 
 ## Estado del proyecto
 
@@ -70,19 +72,18 @@ rechazo de `MP_VOID`/preservación de `RoughSnow` en `MAP2`; la cohorte Arctic
 puente con `CheckBridgeSlope`; la generalización a otras semillas, tamaños,
 climas y configuraciones sigue abierta. Los detalles y
 alcances pendientes viven en el [plan continuo de
-paridad](docs/parity/continuous-work-plan.md) y sus matrices; al 2026-09-19 no
-hay [issues de producto abiertos](https://github.com/cavazquez/openttdrs/issues).
+paridad](docs/parity/continuous-work-plan.md) y sus matrices. Cada [tarea abierta](https://github.com/cavazquez/openttdrs/issues)
+tiene una comprobación propia.
 
 **Arranque desde checkout (septiembre 2026):** el atlas OpenGFX 8bpp, la fuente,
 los sonidos y la música están versionados. `cargo run` selecciona el cliente y,
 en el primer inicio, materializa localmente los PNG que necesita la UI desde el
 atlas incluido. No descarga assets ni requiere ejecutar scripts auxiliares.
 
-**Próxima dirección:** no hay una tarea activa. El siguiente corte requiere una
-nueva auditoría y un issue atómico, sin reactivar por defecto brechas de
-raster/SAV/NewGRF o expansión multiclima. Sus límites técnicos siguen
-documentados. Editor #42 ✅ · GameScript-lite #43 ✅ · IA TransCargo ✅
-(Squirrel OOS).
+**Próximas prioridades** · Conservar los datos de las partidas de 16.0,
+comprobar el comportamiento de los vehículos y medir si el juego responde
+como el original. El [listado de tareas](docs/PARIDAD.md#paridad-con-openttd-160)
+separa los cambios de versión de las pruebas de jugabilidad.
 
 ---
 
@@ -131,7 +132,7 @@ carpeta derivada está ignorada por Git y se reconstruye automáticamente si fal
 
 > Actualizado: 2026-09-20.
 
-Para jugar desde el checkout hacen falta Rust **1.98+** y las bibliotecas nativas
+Para jugar desde el checkout hacen falta Rust **1.100.1+** y las bibliotecas nativas
 de ventana/audio que use tu distribución. En Ubuntu/Debian, la misma lista que
 CI está en [`.github/apt-packages.txt`](.github/apt-packages.txt). `cargo` baja
 sus dependencias Rust normalmente; no hay un paso manual de assets.
@@ -193,7 +194,7 @@ cargo test --workspace
 cargo +nightly fuzz run sav_load
 cargo +nightly fuzz run newgrf_parse
 cargo +nightly fuzz run net_message
-FUZZ_TOOLCHAIN=nightly-2026-07-31 ./scripts/replay_fuzz_regressions.sh  # corpus de PR
+FUZZ_TOOLCHAIN=nightly-2026-12-19 ./scripts/replay_fuzz_regressions.sh  # corpus de PR
 
 # Verificar un paquete extraído sin abrir la ventana
 cargo run -- --check-assets
@@ -201,9 +202,9 @@ cargo run -- --check-assets
 # Validar documentación (enlaces rustdoc, code fences)
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 
-# Auditoría de seguridad y licencias (cargo-audit 0.22.1, cargo-deny 0.20.2)
-cargo install cargo-audit --version 0.22.1 --locked  # una vez
-cargo install cargo-deny --version 0.20.2 --locked   # una vez
+# Auditoría de seguridad y licencias (cargo-audit 0.23.0, cargo-deny 0.22.3)
+cargo install cargo-audit --version 0.23.0 --locked  # una vez
+cargo install cargo-deny --version 0.22.3 --locked   # una vez
 cargo audit            # vulnerabilidades RustSec
 cargo deny check       # licencias + advisories + sources + bans (deny.toml)
 # Actualizar excepciones: editar deny.toml [advisories].ignore con justificación
@@ -212,7 +213,7 @@ cargo deny check       # licencias + advisories + sources + bans (deny.toml)
 ### Empaquetar el Snap (Linux amd64)
 
 La receta está en [`snap/snapcraft.yaml`](snap/snapcraft.yaml). Construye en
-una base `core24` mediante LXD y fija la toolchain Rust 1.98, `clang` y
+una base `core24` mediante LXD y fija la toolchain Rust 1.100.1, `clang` y
 `mold` para reproducir el perfil de enlace del proyecto:
 
 ~~~bash
@@ -286,8 +287,8 @@ Un job en [.github/workflows/ci.yml](.github/workflows/ci.yml) (sccache + caché
 | `rustfmt` | `cargo fmt --all -- --check` |
 | `clippy` | workspace, `-D warnings`, perfil `ci` |
 | `rustdoc` | `cargo doc` con `-D warnings` (validar enlaces intra-doc) |
-| `cargo audit` | Vulnerabilidades RustSec, incluido el lockfile de fuzz (pinned 0.22.1) |
-| `cargo deny` | Licencias + advisories + sources + bans, también para fuzz (pinned 0.20.2, `deny.toml`) |
+| `cargo audit` | Vulnerabilidades RustSec, incluido el lockfile de fuzz (pinned 0.23.0) |
+| `cargo deny` | Licencias + advisories + sources + bans, también para fuzz (pinned 0.22.3, `deny.toml`) |
 | tests | PRs: `nextest`; push a `main`: `llvm-cov nextest` → Codecov, piso 68% de líneas |
 | extras | `tnbp` + `ci-python` (#120) + `generated-tables-ci` (#119) |
 | plataformas | `cargo check` en macOS y Windows |
@@ -418,8 +419,8 @@ Detalle de planos/chunks: [docs/MAPA_Y_FERROCARRIL.md](docs/MAPA_Y_FERROCARRIL.m
 
 | Tecnología | Rol |
 |------------|-----|
-| Rust 2024 (MSRV **1.98**) | Workspace `openttdrs-core` + `openttdrs-client` + `openttdrs-net` |
-| Bevy **0.20** | ECS, ventana, render 2D, UI |
+| Rust 2024 (MSRV **1.100.1**) | Workspace `openttdrs-core` + `openttdrs-client` + `openttdrs-net` |
+| Bevy **0.20.1** | ECS, ventana, render 2D, UI |
 | serde / JSON | Save/load del core |
 | Python 3 + Pillow | `parse_sav`, goldens, recorte OpenGFX |
 | OpenGFX / OpenSFX / OpenMSX | Arte, SFX y música |

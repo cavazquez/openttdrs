@@ -397,8 +397,7 @@ pub(crate) fn complete_industry_construction(state: &mut GameState, origin: Tile
         .industries
         .iter()
         .find(|i| i.pos == origin)
-        .map(|i| i.tiles.clone())
-        .unwrap_or_default();
+        .map_or_default(|i| i.tiles.clone());
     for c in tiles {
         let Some(mut tile) = state.map.get(c) else {
             continue;

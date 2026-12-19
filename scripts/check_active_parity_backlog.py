@@ -66,6 +66,11 @@ def main() -> int:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     text = DOC.read_text(encoding="utf-8")
     errors = validate_cutoff(manifest, text)
+    if not errors:
+        current = json.loads((MANIFEST.parent / "openttd-reference.json").read_text(encoding="utf-8"))
+        for key in ("tag", "commit"):
+            if manifest["cutoff"][f"openttd_{key}"] != current[key]:
+                errors.append(f"cutoff.openttd_{key} difiere de openttd-reference.json")
     if errors:
         print("FAIL: cutoff canónico inválido", file=sys.stderr)
         for error in errors:

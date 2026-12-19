@@ -280,8 +280,7 @@ fn push_feature_vehicles(
         let mut ctx = crate::newgrf_sprites::Action2EvalCtx::default();
         let views = gfx
             .views_for_local_id_cargo_u16_ctx(meta.local_id, cargo, &mut ctx)
-            .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-            .unwrap_or_default();
+            .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
         let has_cargo_groups = gfx
             .specific_assigns
             .keys()
@@ -463,8 +462,7 @@ pub fn apply_newgrf_vehicles_trains(state: &mut GameState, search_dirs: &[&Path]
             );
             let views = gfx
                 .views_for_local_id_u16(local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let has_extended_id = gfx.extended_assigns.iter().any(|(id, _)| *id == local_id);
             // El flag SpriteStack cambia la forma de consumir Action1/2 aun
             // cuando la selección sea estática; no perder el grafo aquí.

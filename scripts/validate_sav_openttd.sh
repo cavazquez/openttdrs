@@ -21,10 +21,8 @@ else
 fi
 CFGDIR="${TMPDIR:-/tmp}/openttdrs_sav_openttd_cfg"
 TIMEOUT_SECS="${OPENTTD_SMOKE_TIMEOUT:-12}"
-DEDICATED_ARGS=(-D)
-if [[ -n "${OPENTTD_SMOKE_PORT:-}" ]]; then
-  DEDICATED_ARGS=(-D ":${OPENTTD_SMOKE_PORT}")
-fi
+# Estas partidas de prueba sólo necesitan una conexión local.
+DEDICATED_ARGS=(-D "127.0.0.1:${OPENTTD_SMOKE_PORT:-3979}" -d sl=2)
 
 if [[ -z "${OPENTTD:-}" ]]; then
   if [[ -x "$ROOT/reference/openttd-upstream/build/openttd" ]]; then
@@ -80,6 +78,19 @@ if grep -Eiq "$fail_patterns" "$LOG"; then
   echo "----- $LOG -----" >&2
   tail -n 50 "$LOG" >&2 || true
   exit 1
+fi
+
+# En una entrega no basta que el servidor exista o abra el puerto.
+if [[ -n "${OPENTTDRS_EXPECTED_SAVE_VERSION:-}" ]]; then
+  # El juego también lee opntitle.dat al arrancar. Exigir la versión de
+  # la partida de entrada para no confundir el menú con la prueba.
+  input_version="$(python3 -c 'import sys
+with open(sys.argv[1], "rb") as f:
+    print(int.from_bytes(f.read(8)[4:6], "big"))' "$SAV")"
+  if ! grep -Eq "Loading savegame version $input_version([^0-9]|$)" "$LOG"; then
+    echo "FAIL: falta evidencia de lectura del SAV $input_version en $LOG" >&2
+    exit 1
+  fi
 fi
 
 # 124 = timeout: dedicated siguió corriendo tras load OK.

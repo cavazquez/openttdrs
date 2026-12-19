@@ -44,7 +44,7 @@ Ejemplo, incluyendo el contraste del generador Rust:
 
 ```bash
 python3 scripts/random_map_parity.py \
-  --reference-commit "$(git -C reference/openttd-upstream rev-parse HEAD)" \
+  --reference-commit "$(git -C reference/openttd-15.3-oracle rev-parse HEAD)" \
   --compare-generator \
   --out-dir /tmp/openttdrs-random-map-matrix \
   --report /tmp/openttdrs-random-map-matrix/report.json \
@@ -91,7 +91,7 @@ el `RandomTileSeed` y los bytes crudos de un árbol. Esto cierra únicamente esa
 frontera temporal; no implica que `GenerateLandscape`/`genworld` sea equivalente
 para tamaños, climas, settings de ríos u otros ticks fuera de la matriz.
 
-La corrida usa el pin canónico de OpenTTD 15.3 (`14ec60f248547d4d062a1160f0fc26d742319888`)
+La corrida histórica usa el pin de OpenTTD 15.3 (`14ec60f248547d4d062a1160f0fc26d742319888`)
 y queda registrada como evidencia de la cohorte exacta, no como cierre de
 RMAP-004. Las configuraciones y fases que no están en la matriz siguen siendo
 trabajo pendiente.

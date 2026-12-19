@@ -31,11 +31,11 @@ una vez iniciado. El JSON (schema v2) incluye commit upstream, `rust_impl`,
 `capture_stem`, `window_key` (class + instance), `known_gaps` (issue por
 categoría) y un bloque `report.missing_captures` para ausencias no silenciosas.
 
-La referencia upstream es el commit `14ec60f248547d4d062a1160f0fc26d742319888`
-(tag 15.3), registrado en `../openttd-reference.json`.
+La matriz histórica de ventanas se obtuvo con el commit `14ec60f248547d4d062a1160f0fc26d742319888`
+(tag 15.3), registrado en `../openttd-reference-15.3.json`.
 
-La build gráfica oficial se prepara sin modificar el checkout y valida commit,
-versión y OpenGFX 8.0:
+La compilación gráfica sin parches usa actualmente OpenTTD 16.0. El script
+comprueba el commit, la versión del binario y los archivos de OpenGFX 8.0.
 
 ```bash
 bash scripts/build_openttd_ui_reference.sh
@@ -46,14 +46,14 @@ Dependencias mínimas en Debian/Ubuntu: `libsdl2-dev`, `libpng-dev`,
 no puede cargar `opntitle.dat`, aunque el enlace del ejecutable haya terminado
 sin error.
 
-El binario queda por defecto en `/tmp/openttdrs-openttd-15.3/openttd`. Para que
+El binario queda por defecto en `/tmp/openttdrs-openttd-16.0/openttd`. Para que
 las referencias no dependan de configuración, autosaves o contenido personal,
 debe ejecutarse con un perfil XDG aislado:
 
 ```bash
 XDG_DATA_HOME=/tmp/openttdrs-ref-data \
 XDG_CONFIG_HOME=/tmp/openttdrs-ref-config \
-  /tmp/openttdrs-openttd-15.3/openttd \
+  /tmp/openttdrs-openttd-16.0/openttd \
   -v sdl -s null -m null -r 1280x720 -I OpenGFX -x -Q
 ```
 
@@ -192,8 +192,10 @@ un compositor que silenciosamente devuelva 1280×720 al solicitar 1920×1080.
 
 ```bash
 sudo apt install xvfb xauth weston
+# Preparar la copia histórica sólo si aún no existe.
+test -d reference/openttd-15.3-oracle || ./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle
 ./patches/openttd-15.3-ui-capture/integrate.sh
-cmake -S reference/openttd-upstream -B /tmp/openttdrs-openttd-15.3-ui \
+cmake -S reference/openttd-15.3-oracle -B /tmp/openttdrs-openttd-15.3-ui \
   -DOPTION_USE_ASSERTS=OFF
 cmake --build /tmp/openttdrs-openttd-15.3-ui --target openttd
 OPENTTDRS_UI_CAPTURE_BIN=/tmp/openttdrs-openttd-15.3-ui/openttd \

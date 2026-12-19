@@ -49,8 +49,8 @@ parts:
   # para compilar; prime la excluye del snap final.
   rust-deps:
     plugin: nil
-    source: https://static.rust-lang.org/dist/rust-1.98.0-x86_64-unknown-linux-gnu.tar.xz
-    source-checksum: sha256/ed8ee2df70909c88cbaf87a6cfa3920dac00b537de12a6abe6906641e0f5952f
+    source: https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz
+    source-checksum: sha256/cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
     override-build: |
       ./install.sh --prefix="$CRAFT_PART_INSTALL" --disable-ldconfig
     prime:

@@ -15,14 +15,14 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 
 OUT_DIR="$(realpath -m "$1")"
-OPENTTD_BIN="${2:-${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}}"
+OPENTTD_BIN="${2:-${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}}"
 SAV="${ROOT}/save/Kale_TitleGame.sav"
 CENTER="132,2"
 RESOLUTION="800x600"
 SETTLE_FRAMES="360"
 FIXTURE_SHA="584d98c3d1dc389e938ce92aa357cc4a1c179bf9849133f9b85d2e956f3e0a69"
 ORACLE_COMMIT="c2661164bcb6cbf5ab97b56ccbee7506a3b26833"
-ORACLE_WORKTREE="${OPENTTDRS_V1_RASTER_ORACLE_WORKTREE:-${ROOT}/reference/openttd-upstream}"
+ORACLE_WORKTREE="${OPENTTDRS_V1_RASTER_ORACLE_WORKTREE:-${ROOT}/reference/openttd-15.3-oracle}"
 REFERENCE_ASSET="${OPENTTDRS_V1_RASTER_REFERENCE_ASSET:-${ROOT}/.deps/openttd-baseset/opengfx-8.0/opengfx.obg}"
 CANDIDATE_MODE_FILE="${ROOT}/assets/opengfx/.graphics_mode"
 CANDIDATE_ASSET_BASE="${ROOT}/assets/opengfx/opengfx-8.0/ogfx1_base.grf"

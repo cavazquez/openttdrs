@@ -99,10 +99,7 @@ impl GrfInspectReport {
                 .iter()
                 .map(|s| {
                     let name = crate::newgrf_sprites::action5_type_name(s.type_id);
-                    let preview = s
-                        .preview_wh
-                        .map(|(w, h)| format!(" {w}×{h}"))
-                        .unwrap_or_default();
+                    let preview = s.preview_wh.map_or_default(|(w, h)| format!(" {w}×{h}"));
                     format!(
                         "0x{:02X}×{} @{} ({name}){preview}",
                         s.type_id, s.num_sprites, s.offset

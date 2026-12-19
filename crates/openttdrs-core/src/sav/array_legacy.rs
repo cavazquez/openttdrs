@@ -343,8 +343,8 @@ pub(crate) fn chunk_rows(chunk: &RawChunk, save_version: u16) -> Vec<(u32, SlRec
                 .filter_map(|(idx, rec)| legacy_record(chunk, &rec).map(|r| (idx, r)))
                 .collect()
         }
-        CH_RIFF if &chunk.name == b"DATE" => date_from_riff(&chunk.body)
-            .map(|(date, tick)| {
+        CH_RIFF if &chunk.name == b"DATE" => {
+            date_from_riff(&chunk.body).map_or_default(|(date, tick)| {
                 vec![(
                     0,
                     record(&[
@@ -353,7 +353,7 @@ pub(crate) fn chunk_rows(chunk: &RawChunk, save_version: u16) -> Vec<(u32, SlRec
                     ]),
                 )]
             })
-            .unwrap_or_default(),
+        }
         _ => Vec::new(),
     }
 }

@@ -21,6 +21,10 @@ PREAMBLE = r"""
 #include <cstdint>
 #include <iostream>
 using Trackdir = uint8_t;
+using Direction = uint8_t;
+constexpr uint8_t to_underlying(uint8_t value) { return value; }
+constexpr bool IsValidDirection(Direction dir) { return dir < 8; }
+enum AccelerationModel { Original = 0, Realistic = 1 };
 constexpr int AM_REALISTIC = 1, RVSB_TRACKDIR_MASK = 0x0f, RVSB_WORMHOLE = 0xff;
 enum class VehState { Hidden };
 struct Flags { bool Test(VehState) const { return true; } };
@@ -80,10 +84,16 @@ def main():
         (args.source / "src/track_func.h").read_text(),
         "inline bool IsReversingRoadTrackdir(Trackdir dir)",
     )
+    diagonal = ""
+    if "IsDiagonalDirection(" in speed:
+        diagonal = extract_function(
+            (args.source / "src/direction_func.h").read_text(),
+            "inline bool IsDiagonalDirection(Direction dir)",
+        )
     with tempfile.TemporaryDirectory(prefix="road-curve-speed-oracle-") as directory:
         source_file = Path(directory) / "oracle.cpp"
         binary = Path(directory) / "oracle"
-        source_file.write_text(PREAMBLE + reversing + speed + MAIN)
+        source_file.write_text(PREAMBLE + diagonal + reversing + speed + MAIN)
         subprocess.run(["c++", "-std=c++20", str(source_file), "-o", str(binary)], check=True)
         output = subprocess.check_output([str(binary)], text=True)
     if args.check:

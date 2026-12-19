@@ -291,6 +291,19 @@ if [[ "${GRAPHICS_MODE}" == "32bpp" ]]; then
   else
     echo "OpenGFX2 32bpp ya descargado en ${TAR_CACHE_32BPP}"
   fi
+  if [[ "$OPENGFX2_TAG" == 0.9 ]]; then
+    python3 - "$TAR_CACHE_32BPP" <<'PYHASH'
+import hashlib
+import sys
+
+digest = hashlib.sha256()
+with open(sys.argv[1], "rb") as archive:
+    for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+        digest.update(chunk)
+if digest.hexdigest() != "3615a542fa22799c90d6740f2340737274c05c84e5ec7a7227424b192670ee87":
+    sys.exit(f"SHA-256 incorrecto para OpenGFX2 HighDef 0.9 en {sys.argv[1]}")
+PYHASH
+  fi
   if ! tar -tf "${TAR_CACHE_32BPP}" >/dev/null 2>&1; then
     echo "ERROR: ${TAR_CACHE_32BPP} no es un tar válido tras la descarga." >&2
     echo "Borralo manualmente y reintentá (o probá otra red / OPENGFX2_TAG)." >&2
@@ -427,6 +440,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(os.environ["OPENTTDRS_REPO_ROOT"]) / "scripts"))
 from nfo_sprite_meta import parse_global_sprite_rects
+from pillow_compat import flattened_data
 from opengfx_palette import dematte_legacy_colorkey, indexed_dos_to_rgba
 
 sprites_dir = Path(os.environ["SPRITES_DIR"])
@@ -452,7 +466,7 @@ def load_sheet(png_path: Path) -> Image.Image:
             img_rgba = img.convert("RGBA")
             if transparent_rgb is not None:
                 data = []
-                for r, g, b, a in img_rgba.getdata():
+                for r, g, b, a in flattened_data(img_rgba):
                     if (r, g, b) == transparent_rgb:
                         data.append((0, 0, 0, 0))
                     else:
@@ -509,7 +523,7 @@ def dematte_cyan_transparency(img: Image.Image) -> Image.Image:
     """Convierte cian opaco (índice de agua en paleta) a alpha 0 en edificios de estación."""
     src = img.convert("RGBA")
     data = []
-    for r, g, b, a in src.getdata():
+    for r, g, b, a in flattened_data(src):
         if a > 0 and b >= 170 and g >= 140 and r <= 140:
             data.append((0, 0, 0, 0))
         else:
@@ -521,7 +535,7 @@ def dematte_cc_blue_mask(img: Image.Image) -> Image.Image:
     """OpenTTD CC recolour (0,0,255) → transparente en vehículos 32bpp sin pre-tintar."""
     src = img.convert("RGBA")
     data = []
-    for r, g, b, a in src.getdata():
+    for r, g, b, a in flattened_data(src):
         if a > 0 and r == 0 and g == 0 and b == 255:
             data.append((0, 0, 0, 0))
         else:
@@ -1076,17 +1090,10 @@ for i, sid in enumerate(tree_ids):
 # scripts/gen_road_stop_gfx_data.py
 # Listar IDs: scripts/list_industry_sprite_ids.py
 # =============================================================================
-def load_industry_sprite_ids() -> list[int]:
-    root = Path(os.environ["OPENTTDRS_REPO_ROOT"])
-    gen = root / "crates" / "openttdrs-client" / "src" / "sprites" / "industry_gfx_data_generated.rs"
-    text = gen.read_text(encoding="utf-8")
-    ids = set(int(x) for x in re.findall(r"ground_sprite_id:\s*(\d+)", text))
-    ids |= set(int(x) for x in re.findall(r"sprite_id:\s*(\d+)", text))
-    ids.discard(0)
-    return sorted(ids)
+# Incluir también las piezas animadas de INDUSTRY_DRAW_PROC_SPRITE_IDS.
+from crop_missing_industry_pngs import industry_sprite_ids
 
-
-INDUSTRY_SPRITE_IDS = load_industry_sprite_ids()
+INDUSTRY_SPRITE_IDS = industry_sprite_ids(Path(os.environ["OPENTTDRS_REPO_ROOT"]))
 
 # Nombres: industry_{sprite_id}.png
 # Nota: se imprimen xrel/yrel del NFO para calibrar INDUSTRY_GFX_DATA en sprites.rs
@@ -1503,9 +1510,8 @@ python3 "$(dirname "$0")/gen_ufo_sprites.py" || true
 # Catenaria Action5 (wires + postes + entradas de túnel) desde ogfxe_extra.
 python3 "$(dirname "$0")/extract_elrail_catenary.py" || true
 # Bloque vanilla Action5 0x0B: overlays, catenaria, túneles y puentes de
-# tranvía. El extractor usa el NFO oficial de openttd.grf cuando está presente
-# (por ejemplo, en reference/openttd-15.3-oracle); código 2 significa que esa
-# referencia opcional no está instalada y conserva los assets descargados.
+# tranvía. El extractor usa tramtracks.nfo de la referencia oficial.
+# El código 2 indica que falta esa fuente opcional.
 python3 "$(dirname "$0")/extract_tramway_sprites.py" || {
   rc=$?
   [[ "$rc" -eq 2 ]] || exit "$rc"

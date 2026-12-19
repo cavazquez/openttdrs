@@ -138,6 +138,8 @@ do_generated_tables_ci() {
     python3 scripts/check_generated_tables.py --check --fetch-upstream
     python3 scripts/road_curve_speed_oracle.py reference/openttd-upstream --check
     python3 scripts/vehicle_effect_position_oracle.py reference/openttd-upstream --check
+    python3 scripts/extract_tramway_sprites.py --check
+    python3 scripts/extract_road_waypoint_sprites.py --check
     python3 scripts/test_check_generated_tables_mutation.py
     info "Tablas generadas CI OK ✓"
 }

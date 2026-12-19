@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,28 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> subprocess.Complet
     )
 
 
+def check_sprite_tables() -> None:
+    """Comprueba las tablas de 16.0 que se pueden validar sin descargar las hojas."""
+    from gen_field_draw_data import parse_fence_mods
+    from gen_industry_anim_state import parse_anim_state
+
+    sprites = ROOT / "crates/openttdrs-client/src/sprites"
+    headers = UPSTREAM.parent
+    industry = (sprites / "industry_anim_state_generated.rs").read_text()
+    flags = parse_anim_state((headers / "build_industry.h").read_text())
+    actual = re.findall(r"\b(?:true|false)\b", industry.split(" = [", 1)[1])
+    if actual != [str(flag).lower() for flag in flags]:
+        raise SystemExit("DRIFT en INDUSTRY_TILE_ANIM_STATE")
+
+    fields = (sprites / "field_draw_data_generated.rs").read_text()
+    for side, values in parse_fence_mods((headers / "clear_land.h").read_text()).items():
+        name = f"FENCE_MOD_BY_TILEH_{side.upper()}"
+        table = fields.split(name, 1)[1].split(" = [", 1)[1].split("];", 1)[0]
+        if [int(v) for v in re.findall(r"\d+", table)] != values:
+            raise SystemExit(f"DRIFT en {name}")
+    print("OK animación industrial y pendientes de cercas con la referencia fijada")
+
+
 def main() -> int:
     if not UPSTREAM.is_file():
         print(
@@ -39,6 +62,7 @@ def main() -> int:
         )
         return 1
 
+    check_sprite_tables()
     clean = run([sys.executable, "scripts/check_generated_tables.py", "--check"])
     if clean.returncode != 0:
         print(clean.stdout)

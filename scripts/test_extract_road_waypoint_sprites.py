@@ -37,6 +37,15 @@ def main() -> int:
             ),
             encoding="utf-8",
         )
+        rows = extractor.parse_rows(nfo)
+        rows[2] = ("road_waypoints.png", 0, 0, 7, 8, -12, -9)
+        metadata = extractor.generated_metadata(rows, nfo)
+        assert "(6143, 7.0, 8.0, -12.0, -9.0)" in metadata
+        assert "w: 7.0, h: 8.0, x_offs: -12.0, y_offs: -9.0" in metadata
+        sheet = temp_root / "road_waypoints.png"
+        sheet.touch()
+        assert extractor.find_sheet(nfo, "sprites/road_waypoints.png") == sheet
+        sheet.unlink()
         out_rs = temp_root / "road_waypoint_gfx_data_generated.rs"
         out_rs.write_text("metadata previa\n", encoding="utf-8")
 

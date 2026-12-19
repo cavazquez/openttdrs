@@ -58,6 +58,7 @@ def find_clear_land_h() -> Path:
         "o definí OPENTTD_SRC."
     )
 
+
 def load_sheet(png_path: Path, mode: str) -> Image.Image:
     img = Image.open(png_path)
     if mode == "32bpp":
@@ -107,15 +108,23 @@ class Cropper:
 def parse_fence_mods(text: str) -> dict[str, list[int]]:
     out: dict[str, list[int]] = {}
     for side in ("sw", "se", "ne", "nw"):
-        m = re.search(
-            rf"_fence_mod_by_tileh_{side}\[32\] = \{{(.*?)\}};", text, re.S
+        name = f"_fence_mod_by_tileh_{side}"
+        match = re.search(
+            rf"(?:\bSlopeIndexArray<uint8_t>\s+{name}|(?P<legacy>\b{name}\[32\]))"
+            r"\s*=\s*\{(?P<values>[^{}]*)\};", text,
         )
-        if not m:
-            sys.exit(f"no se encontró _fence_mod_by_tileh_{side}")
-        vals = [int(v) for v in re.findall(r"\d+", m.group(1))]
-        if len(vals) != 32:
-            sys.exit(f"_fence_mod_by_tileh_{side}: esperaba 32 valores, hay {len(vals)}")
-        out[side] = vals
+        if not match:
+            sys.exit(f"no se encontró {name}")
+        expected = 32 if match["legacy"] else 31
+        values = [int(v.strip()) for v in match["values"].strip().rstrip(",").split(",")]
+        if len(values) != expected or not all(0 <= value < FENCE_VARIANTS for value in values):
+            sys.exit(f"{name}: se esperaban {expected} variantes válidas, hay {len(values)} entradas")
+        if expected == 31:
+            # 16.0 excluye SLOPE_STEEP | SLOPE_ELEVATED. El cliente indexa
+            # los cinco bits completos. Conservar la variante plana de 15.3
+            # sólo en ese índice inválido, sin desplazar las pendientes reales.
+            values.append(values[0])
+        out[side] = values
     return out
 
 

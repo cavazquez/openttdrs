@@ -33,6 +33,15 @@ def nfo_rows(mode: str) -> str:
 
 
 class IndustrySpriteVariantsTest(unittest.TestCase):
+    def test_industry_tile_animation_flags_before_and_after_16(self):
+        from gen_industry_anim_state import GFX_COUNT, parse_anim_state
+        flags = [i in (1, 30, 31, 32, 48, 88) for i in range(GFX_COUNT)]
+        for left, right in (("{", "}"), ("MT(", ")")):
+            rows = [f"{left}0, CT_INVALID, 0, CT_INVALID, {str(flag).lower()} {right}," for flag in flags]
+            self.assertEqual(parse_anim_state("\n".join(rows)), flags)
+            with self.assertRaises(SystemExit):
+                parse_anim_state("\n".join(rows[:-1]))
+
     def make_repo(self, mode: str) -> tuple[Path, Path]:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

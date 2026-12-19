@@ -9,10 +9,9 @@ cuando una rampa ferroviaria tiene una reserva PBS visible:
   - 5409..5412: maglev.
 
 Están en el GRF *extra* (no en el NFO base donde vive el resto de la vía),
-por eso deben extraerse antes de regenerar el atlas. En OpenGFX2 32bpp
-`grfcodec` conserva los IDs runtime 5401..5412; en OpenGFX 8bpp clásico el
-equivalente se declara como Action5 tipo 0x0F y sus filas NFO tienen IDs
-locales. Ambos formatos se normalizan a los mismos nombres de tile.
+por eso deben extraerse antes de regenerar el atlas. OpenGFX clásico usa
+un bloque Action5 0x0F. OpenGFX2 0.9 divide las doce piezas en tres bloques
+con offsets 0, 4 y 8. Los índices de las filas NFO son locales al GRF.
 
 Uso::
 
@@ -41,7 +40,7 @@ SPRITE_IDS = tuple(range(5401, 5413))
 ENTRY_RE = re.compile(
     r"^\s*(?:(?P<sprite_id>\d+)|\|)\s+(?P<sheet>\S+)\s+"
     r"(?P<bpp>8bpp|32bpp)\s+(?P<x>\d+)\s+(?P<y>\d+)\s+"
-    r"(?P<w>\d+)\s+(?P<h>\d+)\s+-?\d+\s+-?\d+"
+    r"(?P<w>\d+)\s+(?P<h>\d+)\s+-?\d+\s+-?\d+\s+(?P<zoom>\w+)"
 )
 # Action5 0x0F = `SPR_TRACKS_FOR_SLOPES_BASE`, que comienza en 5401 en
 # OpenTTD 15.3. El offset se omite en el GRF clásico cuando vale cero.
@@ -80,7 +79,7 @@ def parse_rects(nfo_path: Path, bpp: str) -> dict[int, tuple[str, int, int, int,
             continue
         if match["sprite_id"] is not None:
             current_id = int(match["sprite_id"])
-        if current_id not in SPRITE_IDS or match["bpp"] != bpp:
+        if current_id not in SPRITE_IDS or match["bpp"] != bpp or match["zoom"] != "normal":
             continue
         # La primera entrada del bpp pedido es el sprite ``normal``. Las
         # siguientes son los rectángulos zi4 que no se dibujan por separado.
@@ -102,40 +101,32 @@ def parse_action5_slope_rects(
 ) -> dict[int, tuple[str, int, int, int, int]]:
     """Lee Action5 0x0F y lo indexa con los IDs runtime 5401..5412.
 
-    El NFO 8bpp de OpenGFX no numera estas filas con el ID global al que las
-    instala OpenTTD. La cabecera Action5 sí conserva el contrato: 12 sprites
-    desde offset cero, en orden rail/mono/maglev y cuatro direcciones cada uno.
+    Cada fila numerada ocupa un solo slot. Las variantes con `|` conservan
+    ese slot aunque cambien la profundidad de color o el nivel de zoom.
     """
-    lines = nfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
     rects: dict[int, tuple[str, int, int, int, int]] = {}
-    for i, line in enumerate(lines):
-        header = A5_TRACKS_FOR_SLOPES_RE.match(line)
-        if header is None:
+    slot, end = 0, 0
+    for line in nfo_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if header := A5_TRACKS_FOR_SLOPES_RE.match(line):
+            offset = int(header.group(2) or "0", 16)
+            slot, end = offset - 1, offset + int(header.group(1), 16)
             continue
-        count = int(header.group(1), 16)
-        offset = int(header.group(2), 16) if header.group(2) is not None else 0
-        got = 0
-        for row_line in lines[i + 1 :]:
-            row = ENTRY_RE.match(row_line)
-            if row is not None:
-                if row["bpp"] == bpp and got < count:
-                    slot = offset + got
-                    if slot < len(SPRITE_IDS):
-                        rects[SPRITE_IDS[slot]] = (
-                            Path(row["sheet"]).name,
-                            int(row["x"]),
-                            int(row["y"]),
-                            int(row["w"]),
-                            int(row["h"]),
-                        )
-                    got += 1
-                    if got == count:
-                        break
-                continue
-            if got and re.search(r"\*\s+\d+\s+05 ", row_line):
-                break
-        if got:
-            return rects
+        if not end:
+            continue
+        row = ENTRY_RE.match(line)
+        if row is None:
+            if re.match(r"^\s*\d+\s+\*", line):
+                end = 0
+            continue
+        if row["sprite_id"] is not None:
+            slot += 1
+        if slot >= end:
+            end = 0
+        elif 0 <= slot < len(SPRITE_IDS) and row["bpp"] == bpp and row["zoom"] == "normal":
+            rects[SPRITE_IDS[slot]] = (
+                Path(row["sheet"]).name, int(row["x"]), int(row["y"]),
+                int(row["w"]), int(row["h"]),
+            )
     return rects
 
 
@@ -181,12 +172,10 @@ def main() -> int:
         return 1
 
     sprites_dir, nfo_path, bpp = source
-    rects = parse_rects(nfo_path, bpp)
-    if any(sid not in rects for sid in SPRITE_IDS):
-        # OpenGFX clásico declara el bloque con Action5 0x0F; sus IDs NFO no
-        # coinciden con los IDs runtime. OpenGFX2 32bpp llega por la ruta
-        # directa anterior y conserva sus metadatos históricos sin cambios.
-        rects.update(parse_action5_slope_rects(nfo_path, bpp))
+    rects = parse_action5_slope_rects(nfo_path, bpp)
+    if not rects:
+        # Compatibilidad con los NFO antiguos que sólo proporcionan IDs directos.
+        rects = parse_rects(nfo_path, bpp)
     missing = [sid for sid in SPRITE_IDS if sid not in rects]
     if missing:
         print(

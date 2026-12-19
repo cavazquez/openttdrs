@@ -55,6 +55,21 @@ grfcodec -d -p 1 assets/opengfx/opengfx-8.0/ogfx1_base.grf \
          -o assets/opengfx/opengfx-8.0/sprites/
 ```
 
+#### Regeneración con OpenTTD 16.0
+
+Para reconstruir los gráficos desde cero, prepará dos copias limpias del
+proyecto. El descargador sustituye el contenido local de `assets/opengfx/tiles`
+y regenera el atlas y las tablas Rust. Instalá `grfcodec`, NumPy y Pillow y
+ejecutá `./scripts/fetch-openttd-reference.sh` en cada copia. En una usá
+`./scripts/descargar_graficos.sh --8bpp` y en la otra
+`./scripts/descargar_graficos.sh --32bpp`. La [auditoría](audits/2026-12-19-openttd-16.md#regeneración-de-gráficos-en-instalaciones-separadas)
+documenta los recuentos y las diferencias con el paquete.
+
+El perfil HighDef usa [OpenGFX2 0.9](https://github.com/OpenTTD/OpenGFX2/releases/tag/0.9).
+En ambos perfiles el generador de puntos de paso ferroviarios conserva las
+copias personalizadas y guarda Stations 0.9 en su propia carpeta de caché.
+La descarga antigua de 0.6 se reconoce por su suma de comprobación y se deja intacta.
+
 #### Side-cache 8bpp en modo OpenGFX2 (`--32bpp`)
 
 Con `./scripts/descargar_graficos.sh --32bpp` el renderer usa OpenGFX2 High Def

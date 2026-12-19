@@ -82,6 +82,7 @@ pub(crate) struct ParsedSettings {
     pub using_wallclock_units: bool,
     pub economy_type: EconomyType,
     pub town_growth_rate: u8,
+    pub cargo_aging_rate: u8,
     pub inflation_enabled: bool,
     pub recessions_enabled: bool,
     pub cargo_dist: CargoDistSettings,
@@ -107,6 +108,7 @@ impl Default for ParsedSettings {
             using_wallclock_units: false,
             economy_type: EconomyType::default(),
             town_growth_rate: crate::town::DEFAULT_TOWN_GROWTH_RATE_SETTING,
+            cargo_aging_rate: 100,
             inflation_enabled: true,
             recessions_enabled: false,
             cargo_dist: CargoDistSettings::default(),
@@ -380,6 +382,12 @@ pub(crate) fn settings_from_chunks(chunks: &[RawChunk]) -> ParsedSettings {
                 .and_then(|value| u8::try_from(value).ok())
             {
                 parsed.town_growth_rate = crate::town::normalize_town_growth_rate_setting(value);
+                found = true;
+            }
+            if let Some(value) =
+                record_get(&record, "economy.cargo_aging_rate").and_then(SlValue::as_u64)
+            {
+                parsed.cargo_aging_rate = u8::try_from(value).unwrap_or(250).min(250);
                 found = true;
             }
             if let Some(value) = record_get(&record, "economy.inflation")

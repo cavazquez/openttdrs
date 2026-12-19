@@ -476,6 +476,7 @@ pub(super) fn pats_chunk(state: &GameState) -> Result<Vec<u8>, SavError> {
             (2, "economy.timekeeping_units"),
             (2, "economy.type"),
             (2, "economy.town_growth_rate"),
+            (2, "economy.cargo_aging_rate"),
             (1, "economy.inflation"),
             (1, "difficulty.economy"),
             (4, "linkgraph.recalc_interval"),
@@ -561,6 +562,7 @@ pub(super) fn pats_record(state: &GameState) -> Vec<u8> {
         u8::from(state.using_wallclock_units),
         state.economy_type.as_openttd(),
         crate::town::normalize_town_growth_rate_setting(state.town_growth_rate),
+        state.global_economy.cargo_aging_rate.min(250),
         u8::from(state.global_economy.inflation_enabled),
         u8::from(state.global_economy.recessions_enabled),
     ]);

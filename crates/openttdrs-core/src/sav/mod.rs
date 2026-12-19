@@ -541,6 +541,7 @@ pub fn load(raw: &[u8]) -> Result<SavGame, SavError> {
     let parsed_settings = settings::settings_from_chunks(&chunk_list);
     let mut global_economy = economy::global_economy_from_chunks(&chunk_list);
     global_economy.inflation_enabled = parsed_settings.inflation_enabled;
+    global_economy.cargo_aging_rate = parsed_settings.cargo_aging_rate;
     global_economy.recessions_enabled = parsed_settings.recessions_enabled;
     let industry_builder = industry_builder::industry_builder_from_chunks(&chunk_list);
     let vehicle_groups = fleet::vehicle_groups_from_chunks(&chunk_list);

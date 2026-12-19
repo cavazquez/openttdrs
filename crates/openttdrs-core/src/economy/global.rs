@@ -75,6 +75,9 @@ pub struct GlobalEconomy {
     /// Pagos de carga acumulados (16.16).
     #[serde(default = "default_inflation_frac_one")]
     pub inflation_payment: u64,
+    /// Porcentaje de edad aplicado sólo al liquidar carga (`OpenTTD` 16).
+    #[serde(default = "default_cargo_aging_rate")]
+    pub cargo_aging_rate: u8,
     /// Tasa anual de inflación de precios en % (`infl_amount`).
     #[serde(default = "default_initial_interest")]
     pub infl_amount: u8,
@@ -115,6 +118,10 @@ const fn default_inflation_frac_one() -> u64 {
     INFLATION_FRAC_ONE
 }
 
+const fn default_cargo_aging_rate() -> u8 {
+    100
+}
+
 const fn default_initial_interest() -> u8 {
     DEFAULT_INITIAL_INTEREST
 }
@@ -152,6 +159,7 @@ impl GlobalEconomy {
         Self {
             inflation_prices: INFLATION_FRAC_ONE,
             inflation_payment: INFLATION_FRAC_ONE,
+            cargo_aging_rate: default_cargo_aging_rate(),
             infl_amount,
             infl_amount_pr: infl_amount.saturating_sub(1),
             fluct: 0,

@@ -17,6 +17,17 @@
       "path": "crates/openttdrs-core/tests/fixtures/parity/coal_transfer_income_15_3.tsv",
       "provenance_sha256": "af45da83f5d1b8eb55538f8755ffe7adf921cec81979f2f9dc5b1b57e8e18d1d",
       "sha256": "f3b2668abe03cc6628a8cf4e1825a1dd9b1a3c3b9c7926db46bac6bb38366ab8"
+    },
+    {
+      "cargo_aging_rates": [
+        0,
+        50,
+        100,
+        250
+      ],
+      "cases": 4,
+      "path": "crates/openttdrs-core/tests/fixtures/parity/coal_aging_16_0.tsv",
+      "sha256": "ac2fde853e3a4dc7cf497defd05f498d9fc0dd6b64a8dd88099a2e19267cdfea"
     }
   ],
   "generator": "scripts/temperate_payment_oracle.py",

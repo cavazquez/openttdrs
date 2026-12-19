@@ -1130,6 +1130,7 @@ mod tests {
         state.using_wallclock_units = true;
         state.economy_type = crate::economy::EconomyType::Frozen;
         state.town_growth_rate = crate::town::MAX_TOWN_GROWTH_RATE_SETTING;
+        state.global_economy.cargo_aging_rate = 50;
         state.global_economy.inflation_enabled = false;
         state.global_economy.recessions_enabled = true;
         state.cargo_dist.per_cargo = Some(crate::flow_stat::CargoDistPerCargoSettings {

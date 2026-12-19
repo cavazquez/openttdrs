@@ -51,12 +51,13 @@ fn apply_action5_table(
     slots
 }
 
-/// Carga los 90 sprites Action5 que forman parte del set gráfico base.
-///
-/// Los cimientos extra no pertenecen a `ogfx1_base`; `OpenGFX` los publica en
-/// el GRF *extra*. Se cargan antes del stack de la partida para que un `NewGRF`
-/// real pueda sobrescribirlos igual que en `OpenTTD`.
-fn load_default_foundation_action5_table(landscape: u8) -> Vec<Option<DecodedSprite>> {
+/// Action5 de `OpenGFX`. El mismo bloque de sprites alimenta cimientos y tranvías.
+struct BaseSprites {
+    foundations: Vec<Option<DecodedSprite>>,
+    tramway: Vec<Option<DecodedSprite>>,
+}
+
+fn load_base_sprites(landscape: u8) -> BaseSprites {
     // These sprites are part of the base set, not an optional NewGRF. A
     // packaged client has neither a development checkout nor GRFs under its
     // working directory. Embed the pinned base set so the parent/child
@@ -66,23 +67,35 @@ fn load_default_foundation_action5_table(landscape: u8) -> Vec<Option<DecodedSpr
         "/assets/opengfx-8.0/ogfxe_extra.grf"
     ));
     let context = Action5LoadContext::new(landscape);
-    let mut slots = vec![None; crate::newgrf_sprites::FOUNDATION_ACTION5_SLOT_COUNT];
+    let mut foundations = vec![None; crate::newgrf_sprites::FOUNDATION_ACTION5_SLOT_COUNT];
+    let mut tramway = vec![None; crate::newgrf_sprites::TRAMWAY_ACTION5_SLOT_COUNT];
     if let Ok(blocks) = collect_active_action5_blocks(BASE_EXTRA, &context) {
         for block in &blocks {
-            crate::newgrf_sprites::merge_foundation_action5_block(&mut slots, block);
+            crate::newgrf_sprites::merge_foundation_action5_block(&mut foundations, block);
+            crate::newgrf_sprites::merge_tramway_action5_block(&mut tramway, block);
         }
     }
-    slots
+    BaseSprites {
+        foundations,
+        tramway,
+    }
+}
+
+fn base_sprites(climate: crate::Climate) -> &'static BaseSprites {
+    static BASE: [OnceLock<BaseSprites>; 4] = [const { OnceLock::new() }; 4];
+    let landscape = climate.newgrf_landscape_id();
+    BASE[usize::from(landscape)].get_or_init(|| load_base_sprites(landscape))
 }
 
 fn default_foundation_action5_table(climate: crate::Climate) -> Vec<Option<DecodedSprite>> {
-    static BASE_FOUNDATIONS: OnceLock<[Vec<Option<DecodedSprite>>; 4]> = OnceLock::new();
-    let tables = BASE_FOUNDATIONS.get_or_init(|| {
-        std::array::from_fn(|landscape| {
-            load_default_foundation_action5_table(u8::try_from(landscape).unwrap_or(0))
-        })
-    });
-    tables[usize::from(climate.newgrf_landscape_id())].clone()
+    base_sprites(climate).foundations.clone()
+}
+
+/// Busca en el set base antes de recurrir a los sprites de openttd.grf.
+/// Las sustituciones de la partida tienen prioridad sobre ambos.
+#[must_use]
+pub fn base_tramway_sprite(climate: crate::Climate, slot: usize) -> Option<&'static DecodedSprite> {
+    base_sprites(climate).tramway.get(slot)?.as_ref()
 }
 
 macro_rules! define_action5_apply {
@@ -276,9 +289,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn opengfx_tramway_bridge_ramp_has_both_wire_layers() {
+        for (slot, expected) in [(100, (51, 45, -26, -25)), (104, (49, 44, -24, -24))] {
+            let wire = super::base_tramway_sprite(crate::Climate::Temperate, slot)
+                .expect("OpenGFX 8.0 bridge wire");
+            assert_eq!(
+                (wire.width, wire.height, wire.x_offs, wire.y_offs),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn bundled_base_foundations_are_complete_in_every_climate() {
         for landscape in 0..4 {
-            let slots = load_default_foundation_action5_table(landscape);
+            let slots = load_base_sprites(landscape).foundations;
             assert_eq!(slots.len(), 90);
             let mut visible = 0;
             for (index, slot) in slots.iter().enumerate() {

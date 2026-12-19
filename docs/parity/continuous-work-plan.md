@@ -133,7 +133,7 @@ del primer bloque incluyen la traza de árboles, el suelo áspero, la fiabilidad
 el pago de carbón, el alcance de aviones y los campos de los SAV.
 
 Las [inversiones y el reloj](../PARIDAD.md#inversión-de-trenes-y-reloj-de-simulación-en-160)
-se verificaron frente a 16.0. Queda la catenaria de tranvía en rampas de puente (#626).
+se verificaron frente a 16.0. La [catenaria de tranvía en rampa](../PARIDAD.md#catenaria-de-tranvía-en-rampa-de-puente) se cotejó en los seis zooms (#626).
 
 Las pruebas de adelantamiento, barcos, despeje de depósitos, estaciones de la
 ciudad y creación de carpetas se detallan en el

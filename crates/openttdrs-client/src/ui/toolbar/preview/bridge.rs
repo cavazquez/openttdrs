@@ -65,6 +65,7 @@ pub(crate) struct BridgeSpanPreviewSpawn<'a> {
     pub climate: Climate,
     pub newgrf_stack: &'a [NewGrfEntry],
     pub road_sprites: &'a mut NewGrfRoadSpriteCache,
+    pub tramway_newgrf: &'a [Option<openttdrs_core::DecodedSprite>],
     pub catenary_newgrf: &'a [Option<openttdrs_core::DecodedSprite>],
     pub catenary_sprites: &'a mut NewGrfCatenarySpriteCache,
     pub foundation_newgrf: &'a [Option<openttdrs_core::DecodedSprite>],
@@ -340,20 +341,43 @@ fn spawn_vanilla_bridge_catenary(
     surface_z: u8,
     layer: f32,
     sprite_id: u32,
+    climate: Climate,
+    tramway_newgrf: &[Option<openttdrs_core::DecodedSprite>],
+    cache: &mut NewGrfCatenarySpriteCache,
+    images: &mut Assets<Image>,
     tint: Color,
 ) {
+    let alpha = crate::sprites::catenary_sprite_color().alpha();
+    let tint = tint.with_alpha(tint.alpha() * alpha);
+    if let Some((sprite, anchor)) = crate::render::tramway_bridge_sprite(
+        sprite_id,
+        tint,
+        climate,
+        tramway_newgrf,
+        cache,
+        images,
+    ) {
+        commands.spawn((
+            BuildGhostPreview,
+            sprite,
+            Transform::from_translation(catenary_sprite_center(
+                px, py, surface_z, layer, 0.0, 0.0, 0.0, anchor,
+            ))
+            .with_scale(Vec3::splat(1.002)),
+        ));
+        return;
+    }
     let (Some(path), Some(gfx)) = (
         crate::sprites::tramway_sprite_atlas_key(sprite_id),
         crate::sprites::catenary_sprite_gfx(sprite_id),
     ) else {
         return;
     };
-    let catenary_tint = crate::sprites::catenary_sprite_color();
     commands.spawn((
         BuildGhostPreview,
         Sprite {
             image: asset_server.load::<Image>(format!("assets/opengfx/tiles/{path}")),
-            color: tint.with_alpha(tint.alpha() * catenary_tint.alpha()),
+            color: tint,
             ..default()
         },
         Transform::from_translation(overlay_pos(
@@ -1139,6 +1163,7 @@ pub(crate) fn spawn_bridge_span_preview(
         newgrf_stack,
         road_sprites,
         catenary_newgrf,
+        tramway_newgrf,
         catenary_sprites,
         foundation_newgrf,
         action5_sprites,
@@ -1523,7 +1548,7 @@ pub(crate) fn spawn_bridge_span_preview(
                         source_coord,
                         source_tile,
                         ROTSG_CATENARY_BACK,
-                        23 + BRIDGE_ROAD_CATENARY_BACK_OFFSETS[offset],
+                        23 + offset,
                         climate,
                         road_catalog,
                         newgrf_stack,
@@ -1556,7 +1581,7 @@ pub(crate) fn spawn_bridge_span_preview(
                         source_coord,
                         source_tile,
                         ROTSG_CATENARY_FRONT,
-                        23 + BRIDGE_ROAD_CATENARY_FRONT_OFFSETS[offset],
+                        23 + offset,
                         climate,
                         road_catalog,
                         newgrf_stack,
@@ -1592,6 +1617,10 @@ pub(crate) fn spawn_bridge_span_preview(
                     surface_z,
                     CUSTOM_CATENARY_BACK_LAYER,
                     back_id,
+                    climate,
+                    tramway_newgrf,
+                    catenary_sprites,
+                    images,
                     tint,
                 );
                 spawn_vanilla_bridge_catenary(
@@ -1602,6 +1631,10 @@ pub(crate) fn spawn_bridge_span_preview(
                     surface_z,
                     CUSTOM_CATENARY_FRONT_LAYER,
                     front_id,
+                    climate,
+                    tramway_newgrf,
+                    catenary_sprites,
+                    images,
                     tint,
                 );
             }
@@ -1890,10 +1923,8 @@ mod tests {
 
     #[test]
     fn bridge_preview_catenary_uses_distinct_front_and_back_offsets() {
-        assert_eq!(23 + BRIDGE_ROAD_CATENARY_BACK_OFFSETS[0], 118);
-        assert_eq!(23 + BRIDGE_ROAD_CATENARY_FRONT_OFFSETS[0], 120);
-        assert_eq!(23 + BRIDGE_ROAD_CATENARY_BACK_OFFSETS[5], 124);
-        assert_eq!(23 + BRIDGE_ROAD_CATENARY_FRONT_OFFSETS[5], 128);
+        assert_eq!(bridge_road_catenary_sprite_ids(4), (6086, 6090));
+        assert_eq!(bridge_road_catenary_sprite_ids(5), (6087, 6091));
     }
 
     #[test]

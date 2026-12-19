@@ -410,6 +410,7 @@ pub(super) fn spawn_map_tiles_in_bounds(
             &sim.state.stations,
             &sim.state.road_stop_spec_catalog,
             &sim.state.bridge_spec_catalog,
+            &sim.state.runtime.tramway_action5_newgrf_sprites,
         );
         if let Some(trace) = &world_draw_trace {
             trace.end_tile();

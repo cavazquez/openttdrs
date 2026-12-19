@@ -1,0 +1,48 @@
+diff --git a/src/screenshot.cpp b/src/screenshot.cpp
+index 24170bc..b5c28f5 100644
+--- a/src/screenshot.cpp
++++ b/src/screenshot.cpp
+@@ -516,0 +517,22 @@ bool MakeMinimapWorldScreenshot()
++
++/** Render the bridge fixture through the original viewport and blitter. */
++void WriteRampOracle(const char *directory)
++{
++    auto provider = GetScreenshotProvider();
++    if (provider == nullptr) return;
++    for (int level = 0; level < 6; ++level) {
++        Viewport vp{};
++        vp.zoom = static_cast<ZoomLevel>(level);
++        vp.width = 640;
++        vp.height = 480;
++        vp.virtual_width = vp.width << level;
++        vp.virtual_height = vp.height << level;
++        const auto pt = RemapCoords(31 * 16 + 8, 34 * 16 + 8, 8);
++        vp.virtual_left = pt.x - vp.virtual_width / 2;
++        vp.virtual_top = pt.y - vp.virtual_height / 2;
++        auto output = fmt::format("{}/ramp-{}.{}", directory, level, provider->GetName());
++        provider->MakeImage(output, [&](void *buf, uint y, uint pitch, uint n) {
++            LargeWorldCallback(vp, buf, y, pitch, n);
++        }, vp.width, vp.height, BlitterFactory::GetCurrentBlitter()->GetScreenDepth(), _cur_palette.palette);
++    }
++}
+diff --git a/src/tunnelbridge_cmd.cpp b/src/tunnelbridge_cmd.cpp
+index 63ae8a2..fdf6b91 100644
+--- a/src/tunnelbridge_cmd.cpp
++++ b/src/tunnelbridge_cmd.cpp
+@@ -1226 +1226,2 @@ static void DrawBridgeRoadBits(TileIndex head_tile, int x, int y, int z, int off
+-		if (tram_rti != nullptr && HasRoadCatenaryDrawn(tram_rt)) {
++		if (tram_rti != nullptr && HasRoadCatenaryDrawn(tram_rt)
++            && !(head && TileX(head_tile) == 31 && TileY(head_tile) == 34 && std::getenv("OPENTTDRS_RAMP_OFF") != nullptr)) {
+diff --git a/src/openttd.cpp b/src/openttd.cpp
+index f392064..4ad7943 100644
+--- a/src/openttd.cpp
++++ b/src/openttd.cpp
+@@ -1198,0 +1199,8 @@ void StateGameLoop()
++    if (_game_mode == GameMode::Normal) {
++        if (auto *dir = std::getenv("OPENTTDRS_RAMP_ORACLE")) {
++            extern void WriteRampOracle(const char *);
++            WriteRampOracle(dir);
++            _exit_game = true;
++            return;
++        }
++    }

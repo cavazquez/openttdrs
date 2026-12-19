@@ -1659,15 +1659,24 @@ fn map_shot_driver(
             .map(|window| (window.width(), window.height()))
             .unwrap_or((1280.0, 720.0));
         let capture_scale = map_shot_scale_from_env().unwrap_or(1.0);
-        let target = map_shot_camera_target(
-            &sim.state.map,
-            center,
-            window_width,
-            window_height,
-            capture_scale,
-            sim.state.construction.effective_map_height_limit(),
-            sim.state.construction.freeform_edges,
-        );
+        // LargeWorldCallback accepts a world rectangle directly. The normal
+        // screenshot command first clamps a second, differently sized viewport.
+        let target = if crate::config::env_flag("OPENTTDRS_MAP_SHOT_DIRECT_CENTER") {
+            crate::camera::MapShotCameraTarget {
+                position: crate::camera::tile_camera_world_pos(&sim.state.map, center),
+                clamped: false,
+            }
+        } else {
+            map_shot_camera_target(
+                &sim.state.map,
+                center,
+                window_width,
+                window_height,
+                capture_scale,
+                sim.state.construction.effective_map_height_limit(),
+                sim.state.construction.freeform_edges,
+            )
+        };
         camera_state.clamped = target.clamped;
         transform.translation.x = target.position.x;
         transform.translation.y = target.position.y;

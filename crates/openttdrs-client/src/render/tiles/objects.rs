@@ -6924,6 +6924,7 @@ pub(crate) fn spawn_transport_object_tile_with_road_types_and_tramway_action5_an
                     stations,
                     road_stop_catalog,
                     bridge_spec_catalog,
+                    tramway_depot_action5.sprites,
                 );
             }
         }

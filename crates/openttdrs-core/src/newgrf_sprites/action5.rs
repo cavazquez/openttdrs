@@ -188,23 +188,38 @@ pub fn action5_type_name(type_id: u8) -> &'static str {
     }
 }
 
-fn parse_action5_header(payload: &[u8]) -> Option<(u8, u8, u16)> {
-    // 05 <type> <num-sprites> <offset:u16 LE>
-    if payload.len() < 5 || payload[0] != 0x05 {
-        return None;
+/// Action5 uses an extended byte for the count and an optional extended
+/// offset signalled by bit 7 of the type. Keep reading old test packs that
+/// unconditionally wrote a little-endian offset after a short count.
+fn parse_action5_header(payload: &[u8]) -> Option<(u8, u16, u16)> {
+    fn extended(data: &mut &[u8]) -> Option<u16> {
+        let (&first, rest) = data.split_first()?;
+        *data = rest;
+        if first != 0xff {
+            return Some(u16::from(first));
+        }
+        let (word, rest) = rest.split_at_checked(2)?;
+        *data = rest;
+        Some(u16::from_le_bytes(word.try_into().ok()?))
     }
-    let type_id = payload[1];
-    let num_sprites = payload[2];
-    if num_sprites == 0 {
+    let [0x05, kind, tail @ ..] = payload else {
         return None;
-    }
-    let offset = u16::from_le_bytes([payload[3], payload[4]]);
-    Some((type_id, num_sprites, offset))
+    };
+    let mut data = tail;
+    let count = extended(&mut data)?;
+    let offset = if kind & 0x80 != 0 {
+        extended(&mut data)?
+    } else if let [lo, hi] = data {
+        u16::from_le_bytes([*lo, *hi])
+    } else {
+        0
+    };
+    (count != 0).then_some((kind & 0x7f, count, offset))
 }
 
 fn finish_action5_block(
     type_id: u8,
-    num_sprites: u8,
+    num_sprites: u16,
     offset: u16,
     sprites: Vec<DecodedSprite>,
 ) -> Action5Block {
@@ -228,9 +243,9 @@ pub fn collect_action5_blocks(data: &[u8]) -> Result<Vec<Action5Block>, GrfScanE
     let section = parsed.data_section;
     let sprite_index = index_sprite_section(parsed.sprite_section);
     let mut out = Vec::new();
-    let mut sprites_left = 0u8;
+    let mut sprites_left = 0u16;
     let mut cur_type = 0u8;
-    let mut cur_num = 0u8;
+    let mut cur_num = 0u16;
     let mut cur_offset = 0u16;
     let mut sprites: Vec<DecodedSprite> = Vec::new();
     let mut in_block = false;
@@ -548,14 +563,14 @@ fn apply_action5_param_set(payload: &[u8], state: &mut Action5ControlState) {
 #[derive(Default)]
 struct PendingAction5Block {
     type_id: u8,
-    num_sprites: u8,
+    num_sprites: u16,
     offset: u16,
     seen_real_sprites: u16,
     sprites: Vec<DecodedSprite>,
 }
 
 impl PendingAction5Block {
-    fn from_header(type_id: u8, num_sprites: u8, offset: u16) -> Self {
+    fn from_header(type_id: u8, num_sprites: u16, offset: u16) -> Self {
         Self {
             type_id,
             num_sprites,
@@ -662,7 +677,7 @@ pub fn collect_active_action5_blocks(
                         block.sprites.push(sprite);
                     }
                     block.seen_real_sprites = block.seen_real_sprites.saturating_add(1);
-                    if block.seen_real_sprites >= u16::from(block.num_sprites)
+                    if block.seen_real_sprites >= block.num_sprites
                         && let Some(block) = active.take()
                     {
                         out.push(block.finish());
@@ -1005,6 +1020,22 @@ mod slot_helper_tests {
     }
 
     #[test]
+    fn action5_extended_offsets_and_counts() {
+        assert_eq!(
+            parse_action5_header(&[5, 0x8b, 255, 111, 0, 255, 2, 0]),
+            Some((11, 111, 2))
+        );
+        assert_eq!(parse_action5_header(&[5, 0x8b, 6, 113]), Some((11, 6, 113)));
+        assert_eq!(parse_action5_header(&[5, 6, 90]), Some((6, 90, 0)));
+        assert_eq!(
+            parse_action5_header(&[5, 10, 255, 0, 1]),
+            Some((10, 256, 0))
+        );
+        assert_eq!(parse_action5_header(&[5, 0x8b, 255, 1]), None);
+        assert_eq!(parse_action5_header(&[5, 0x8b, 4, 255, 1]), None);
+    }
+
+    #[test]
     fn active_action5_collection_honours_actiond_action9_climate_branch() {
         let bytes = climate_selected_action5_fixture();
         let all = collect_action5_blocks(&bytes).unwrap();
@@ -1155,7 +1186,7 @@ mod slot_helper_tests {
 
         let covers_both = Action5Block {
             type_id: ACTION5_TYPE_TRAMWAY,
-            num_sprites: u8::try_from(
+            num_sprites: u16::try_from(
                 TRAMWAY_DEPOT_NO_TRACK_ACTION5_SLOT - TRAMWAY_DEPOT_WITH_TRACK_ACTION5_SLOT + 1,
             )
             .unwrap(),

@@ -16,7 +16,7 @@ use super::action0::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Action5SlotSummary {
     pub type_id: u8,
-    pub num_sprites: u8,
+    pub num_sprites: u16,
     pub offset: u16,
     pub preview_wh: Option<(u16, u16)>,
 }

@@ -117,6 +117,10 @@ fn openttd_resaved_preserves_declared_subset() {
     let raw = std::fs::read(&path).unwrap_or_else(|e| panic!("leer {path}: {e}"));
     let game = sav::load(&raw).unwrap_or_else(|e| panic!("import openttdrs: {e}"));
 
+    if game.version == 368 && std::env::var_os("OPENTTDRS_ROUNDTRIP_VANILLA_LABELS").is_some() {
+        assert_eq!(game.rail_type_labels.first(), Some(&(0, *b"RAIL")));
+        assert_eq!(game.road_type_labels.first(), Some(&(0, *b"ROAD")));
+    }
     let (w, h) = game.map.dimensions();
     assert!(w >= 64 && h >= 64, "dims mapa {w}x{h}");
     assert!(

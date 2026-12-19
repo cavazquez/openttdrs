@@ -3683,7 +3683,7 @@ mod tests {
         assert_eq!(saved_bus.sprite_num, 7);
         assert_eq!(saved_bus.acceleration, 13);
         assert_eq!(saved_bus.refit_capacity, 29);
-        assert_eq!(saved_bus.dest, TileCoord::new(14, 16));
+        assert_eq!(saved_bus.dest, Some(TileCoord::new(14, 16)));
         assert_eq!(saved_bus.motion_counter, 0x1234_5678);
         assert_eq!(saved_bus.cur_speed, 41);
         assert_eq!(saved_bus.subspeed, 99);

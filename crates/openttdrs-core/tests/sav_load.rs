@@ -399,3 +399,81 @@ mod flate2_test {
         enc.finish().expect("zlib finish")
     }
 }
+
+fn load_with_tables(version: u16, tables: &[Vec<u8>]) -> sav::SavGame {
+    let mut payload = synthetic_sav_payload();
+    payload.truncate(payload.len() - 4);
+    for table in tables {
+        payload.extend_from_slice(table);
+    }
+    payload.extend_from_slice(&[0; 4]);
+    sav::load(&wrap_ottn(&payload, version)).expect("SAV with additional tables")
+}
+
+#[test]
+fn sign_colours_belong_to_each_sign_since_363() {
+    for version in [362, 363, 368] {
+        let mut fields = vec![(0x1a, "name"), (5, "x"), (5, "y"), (2, "owner"), (5, "z")];
+        if version >= 363 {
+            fields.push((2, "text_colour"));
+        }
+        let records = [("Norte", 4), ("Sur", 8)].map(|(name, colour)| {
+            let mut row = Vec::new();
+            write_str(name, &mut row);
+            row.extend_from_slice(&88_i32.to_be_bytes());
+            row.extend_from_slice(&40_i32.to_be_bytes());
+            row.push(0x12);
+            row.extend_from_slice(&0_i32.to_be_bytes());
+            if version >= 363 {
+                row.push(colour);
+            }
+            row
+        });
+        let sav = load_with_tables(version, &[table_chunk(b"SIGN", &fields, &records)]);
+        let state = GameState::from_sav_game(sav);
+        assert_eq!(state.signs.len(), 2);
+        for (index, sign) in state.signs.iter().enumerate() {
+            assert_eq!(sign.pos, TileCoord::new(5, 2));
+            assert_eq!(sign.owner, openttdrs_core::SignOwner::Deity);
+            assert_eq!(sign.id, index as u32);
+            assert_eq!(sign.name, ["Norte", "Sur"][index]);
+            assert_eq!(
+                sign.text_colour,
+                if version >= 363 { [4, 8][index] } else { 15 }
+            );
+        }
+        assert_eq!(state.next_sign_id, 2);
+    }
+}
+
+#[test]
+fn rail_labels_are_normalized_across_sav_367() {
+    for version in [362, 366, 367, 368] {
+        let raw = if version < 367 { b"RAIL" } else { b"LIAR" };
+        let sav = load_with_tables(
+            version,
+            &[table_chunk(b"RAIL", &[(6, "label")], &[raw.to_vec()])],
+        );
+        assert_eq!(sav.rail_type_labels, [(0, *b"RAIL")]);
+    }
+}
+
+#[test]
+fn road_labels_are_normalized_across_sav_367() {
+    for version in [362, 366, 367, 368] {
+        let raw = if version < 367 {
+            b"ROAD\x00"
+        } else {
+            b"DAOR\x00"
+        };
+        let sav = load_with_tables(
+            version,
+            &[table_chunk(
+                b"ROTT",
+                &[(6, "label"), (2, "subtype")],
+                &[raw.to_vec()],
+            )],
+        );
+        assert_eq!(sav.road_type_labels, [(0, *b"ROAD")]);
+    }
+}

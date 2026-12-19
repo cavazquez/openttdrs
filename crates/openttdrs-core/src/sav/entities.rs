@@ -467,6 +467,76 @@ fn table_rows(chunk: &RawChunk, save_version: u16) -> Vec<(u32, super::table::Sl
     super::array_legacy::chunk_rows(chunk, save_version)
 }
 
+pub(crate) fn signs_from_chunks(
+    chunks: &[RawChunk],
+    map_w: u32,
+    map_h: u32,
+    version: u16,
+) -> Vec<crate::Sign> {
+    use crate::{Sign, SignOwner};
+
+    let Some(chunk) = find_chunk(chunks, "SIGN") else {
+        return Vec::new();
+    };
+    table_rows(chunk, version)
+        .into_iter()
+        .filter_map(|(id, fields)| {
+            let tile = |key, limit| {
+                let pixel = record_get(&fields, key)?.as_u64()?;
+                let index = u32::try_from(pixel / 16).ok()?;
+                (index < limit).then(|| i32::try_from(index).ok()).flatten()
+            };
+            let pos = TileCoord::new(tile("x", map_w)?, tile("y", map_h)?);
+            let owner = match record_get(&fields, "owner").and_then(SlValue::as_u64) {
+                Some(0x12) => SignOwner::Deity,
+                Some(value @ 0..=14) => {
+                    SignOwner::Company(crate::company::CompanyId(u8::try_from(value).ok()?))
+                }
+                _ => SignOwner::Unowned,
+            };
+            let text_colour = record_get(&fields, "text_colour")
+                .filter(|_| version >= 363)
+                .and_then(SlValue::as_u64)
+                .and_then(|value| u8::try_from(value).ok())
+                .unwrap_or_else(crate::sign::default_text_colour);
+            let name = record_get(&fields, "name")
+                .and_then(SlValue::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            Some(Sign {
+                id,
+                pos,
+                name,
+                owner,
+                text_colour,
+            })
+        })
+        .collect()
+}
+
+/// Label fields are stored in reverse order by `SlSaveLoadConv`. RAIL and
+/// ROTT apply another reversal before `LabelOrientationUnification` (SLV 367).
+pub(crate) fn type_labels_from_chunks(
+    chunks: &[RawChunk],
+    name: &str,
+    version: u16,
+) -> Vec<(u32, [u8; 4])> {
+    let Some(chunk) = find_chunk(chunks, name) else {
+        return Vec::new();
+    };
+    table_rows(chunk, version)
+        .into_iter()
+        .filter_map(|(index, row)| {
+            let raw = u32::try_from(record_get(&row, "label")?.as_u64()?).ok()?;
+            let mut label = raw.to_le_bytes();
+            if version < 367 {
+                label.reverse();
+            }
+            Some((index, label))
+        })
+        .collect()
+}
+
 /// Extrae las instancias del pool `Object` (`OBJS`) de saves modernos.
 ///
 /// El índice denso de la tabla es el `ObjectID`; no se debe sustituir por la
@@ -2232,7 +2302,7 @@ pub struct SavVehicle {
     /// vuelo); se conserva para trazas/oráculos que lo esperan tal cual.
     pub raw_tile: TileCoord,
     /// Destino nativo (`Vehicle::dest_tile`), cuando está disponible.
-    pub dest: TileCoord,
+    pub dest: Option<TileCoord>,
     /// Progreso sub-tesela (`Vehicle::progress`, 0…255) al guardar.
     pub progress: u8,
     /// Contador de movimiento de 32 bits (`Vehicle::motion_counter`).
@@ -2715,10 +2785,12 @@ pub(crate) fn vehicles_from_chunks(
         let Some(pos) = coord_from_linear_index(tile, map_w) else {
             continue;
         };
+        // BuoysAt0_0 (SLV 364) made zero a valid destination. INVALID_TILE
+        // has no coordinate, including when the vehicle itself is at (0, 0).
         let dest = record_get(common, "dest_tile")
             .and_then(SlValue::as_u64)
-            .and_then(|value| coord_from_linear_index(value, map_w))
-            .unwrap_or(pos);
+            .filter(|&raw| raw < u64::from(u32::MAX) && (raw != 0 || save_version >= 364))
+            .and_then(|value| coord_from_linear_index(value, map_w));
         let progress = record_get(common, "progress")
             .and_then(SlValue::as_u64)
             .unwrap_or(0)
@@ -4080,6 +4152,35 @@ mod tests {
             name: *b"VEHS",
             ch_type: CH_SPARSE_TABLE,
             body,
+        }
+    }
+
+    #[test]
+    fn ship_dest_tile_distinguishes_buoys_from_missing_orders() {
+        let header = b"\x02\x04type\x0b\x04ship\0\x0b\x06common\0\x06\x04tile\x06\x09dest_tile\0";
+        for (version, destination, expected) in [
+            (363, 0_u32, None),
+            (364, 0, Some(TileCoord::new(0, 0))),
+            (364, u32::MAX, None),
+            (368, 129, Some(TileCoord::new(1, 2))),
+        ] {
+            let mut body = Vec::new();
+            write_gamma(header.len() as u32 + 1, &mut body);
+            body.extend_from_slice(header);
+            body.extend_from_slice(&[12, 2, 1, 1]); // length+1, ship, common present
+            body.extend_from_slice(&(64_u32 * 31 + 47).to_be_bytes());
+            body.extend_from_slice(&destination.to_be_bytes());
+            body.push(0);
+            let chunk = RawChunk {
+                name: *b"VEHS",
+                ch_type: CH_TABLE,
+                body,
+            };
+            let orders = SavOrderImport::from_chunks(&[], version);
+            let ships = vehicles_from_chunks(&[chunk], 64, &orders, version);
+            assert_eq!(ships.len(), 1);
+            assert_eq!(ships[0].pos, TileCoord::new(47, 31));
+            assert_eq!(ships[0].dest, expected);
         }
     }
 

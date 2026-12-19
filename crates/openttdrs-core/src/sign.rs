@@ -53,6 +53,13 @@ pub struct Sign {
     /// cargan como cartel de la compañía jugador mediante [`SignOwner::default`].
     #[serde(default)]
     pub owner: SignOwner,
+    /// Colour index for scenario signs. `OpenTTD` defaults to `Colours::White`.
+    #[serde(default = "default_text_colour")]
+    pub text_colour: u8,
+}
+
+pub(crate) const fn default_text_colour() -> u8 {
+    15
 }
 
 impl Sign {
@@ -68,6 +75,7 @@ impl Sign {
             pos,
             name: name.into(),
             owner: SignOwner::Company(owner),
+            text_colour: default_text_colour(),
         }
     }
 }

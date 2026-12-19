@@ -302,6 +302,12 @@ pub struct SavGame {
     pub extras: OttdmapExtras,
     /// Estaciones del chunk `STNN` (saves con tablas, SLV ≥ 295).
     pub stations: Vec<SavStation>,
+    /// Carteles importados por índice del pool SIGN.
+    pub signs: Vec<crate::Sign>,
+    /// Índices y etiquetas de tipo ferroviario en orden de lectura humano.
+    pub rail_type_labels: Vec<(u32, [u8; 4])>,
+    /// Índices y etiquetas de carretera o tranvía del bloque ROTT.
+    pub road_type_labels: Vec<(u32, [u8; 4])>,
     /// Instancias del pool `Depot` del chunk `DEPT`.
     pub depots: Vec<SavDepot>,
     /// Ciudades del chunk `CITY`.
@@ -652,6 +658,9 @@ pub fn load(raw: &[u8]) -> Result<SavGame, SavError> {
         map,
         extras,
         stations,
+        signs: entities::signs_from_chunks(&chunk_list, map_w, map_h, version),
+        rail_type_labels: entities::type_labels_from_chunks(&chunk_list, "RAIL", version),
+        road_type_labels: entities::type_labels_from_chunks(&chunk_list, "ROTT", version),
         depots,
         towns,
         town_persistent_storage_ids,
@@ -1422,6 +1431,14 @@ impl GameState {
         // las filas nativas durante este load y cualquier rehidratación de
         // catálogos posterior.
         state.sav_version = Some(sav.version);
+        state.signs = sav.signs;
+        state.next_sign_id = state
+            .signs
+            .iter()
+            .map(|sign| sign.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
         if let Some(random_state) = random_state {
             state.random = crate::linkgraph_parity::Randomizer {
                 state: random_state,
@@ -1962,7 +1979,7 @@ impl GameState {
             };
             let id = v.sav_id;
             if kind == VehicleKind::Aircraft {
-                let mut vehicle = Vehicle::new(id, kind, v.pos, v.dest);
+                let mut vehicle = Vehicle::new(id, kind, v.pos, v.dest.unwrap_or(v.pos));
                 vehicle.owner = crate::company::CompanyId(v.owner);
                 vehicle.unit_number = v.unit_number;
                 vehicle.name.clone_from(&v.name);
@@ -2156,7 +2173,7 @@ impl GameState {
                 state.vehicles.push(vehicle);
                 continue;
             }
-            let mut vehicle = Vehicle::new(id, kind, v.pos, v.dest);
+            let mut vehicle = Vehicle::new(id, kind, v.pos, v.dest.unwrap_or(v.pos));
             vehicle.owner = crate::company::CompanyId(v.owner);
             vehicle.unit_number = v.unit_number;
             vehicle.name.clone_from(&v.name);
@@ -2824,6 +2841,9 @@ mod tests {
             map,
             extras: OttdmapExtras::default(),
             stations: Vec::new(),
+            signs: Vec::new(),
+            rail_type_labels: Vec::new(),
+            road_type_labels: Vec::new(),
             depots: Vec::new(),
             towns: Vec::new(),
             town_persistent_storage_ids: HashMap::new(),
@@ -4023,6 +4043,9 @@ mod tests {
                     cargo: Vec::new(),
                 },
             ],
+            signs: Vec::new(),
+            rail_type_labels: Vec::new(),
+            road_type_labels: Vec::new(),
             depots: Vec::new(),
             towns: vec![Town {
                 id: 0,
@@ -4079,7 +4102,7 @@ mod tests {
                     name: None,
                     pos: crate::TileCoord::new(5, 5),
                     raw_tile: crate::TileCoord::new(5, 5),
-                    dest: crate::TileCoord::new(5, 5),
+                    dest: Some(crate::TileCoord::new(5, 5)),
                     progress: 0,
                     motion_counter: 0,
                     x_pos: 5 * 16,
@@ -4194,7 +4217,7 @@ mod tests {
                     name: None,
                     pos: crate::TileCoord::new(6, 6),
                     raw_tile: crate::TileCoord::new(6, 6),
-                    dest: crate::TileCoord::new(6, 6),
+                    dest: Some(crate::TileCoord::new(6, 6)),
                     progress: 0,
                     motion_counter: 0,
                     x_pos: 6 * 16,
@@ -4309,7 +4332,7 @@ mod tests {
                     name: None,
                     pos: crate::TileCoord::new(7, 7),
                     raw_tile: crate::TileCoord::new(7, 7),
-                    dest: crate::TileCoord::new(7, 7),
+                    dest: Some(crate::TileCoord::new(7, 7)),
                     progress: 0,
                     motion_counter: 0,
                     x_pos: 7 * 16,
@@ -4424,7 +4447,7 @@ mod tests {
                     name: None,
                     pos: crate::TileCoord::new(5, 5),
                     raw_tile: crate::TileCoord::new(5, 5),
-                    dest: crate::TileCoord::new(5, 5),
+                    dest: Some(crate::TileCoord::new(5, 5)),
                     progress: 0,
                     motion_counter: 0,
                     x_pos: 5 * 16,

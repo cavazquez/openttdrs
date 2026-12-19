@@ -1062,6 +1062,9 @@ pub(crate) fn text(locale: Locale, source: &str) -> &str {
             "This model is not yet available to your company."
         }
         "No hay dinero suficiente." => "Insufficient funds.",
+        "El avión no tiene alcance para ese recorrido." => {
+            "Aircraft range is too short for this route."
+        }
         "Parada incompatible con este vehículo." => "Stop is incompatible with this vehicle.",
         "Índice de orden inválido." => "Invalid order index.",
         "Ese ajuste solo aplica a paradas de estación." => {

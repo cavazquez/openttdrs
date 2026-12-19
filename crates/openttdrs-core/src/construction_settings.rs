@@ -124,6 +124,9 @@ pub struct ConstructionSettings {
     /// al leer o escribir PATS.
     #[serde(default = "default_plane_speed")]
     pub plane_speed: u8,
+    /// Apply `NewGRF` range limits when checking aircraft routes.
+    #[serde(default = "default_aircraft_range")]
+    pub aircraft_range: bool,
     /// Nivel de accidentes de aeronaves (`vehicle.plane_crashes`).
     ///
     /// `0` desactiva los accidentes aleatorios, `1` usa la probabilidad
@@ -152,6 +155,10 @@ const fn default_plane_crashes() -> u8 {
     2
 }
 
+const fn default_aircraft_range() -> bool {
+    true
+}
+
 const fn default_plane_speed() -> u8 {
     4
 }
@@ -169,6 +176,7 @@ impl Default for ConstructionSettings {
             wagon_speed_limits: default_wagon_speed_limits(),
             disable_elrails: false,
             plane_speed: default_plane_speed(),
+            aircraft_range: default_aircraft_range(),
             plane_crashes: default_plane_crashes(),
         }
     }

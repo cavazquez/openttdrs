@@ -665,3 +665,64 @@ fn airplane_order_to_small_and_intercon_ok() {
     )
     .unwrap();
 }
+
+#[test]
+fn aircraft_range_applies_to_copying_station_orders_only_when_enabled() {
+    let oracle = include_str!("../../../tests/fixtures/parity/aircraft_range_16_0.tsv");
+    assert_eq!(oracle.lines().skip(4).count(), 8);
+    for row in oracle.lines().skip(4) {
+        let fields: Vec<_> = row.split('\t').collect();
+        let dx = fields[0].parse::<i32>().unwrap();
+        let dy = fields[1].parse::<i32>().unwrap();
+        let enabled = fields[2] == "1";
+        let allowed = fields[4] == "1";
+        let mut state = GameState::new(40, 40);
+        assert!(state.construction.aircraft_range);
+        state.construction.aircraft_range = enabled;
+        for origin in [TileCoord::new(2, 2), TileCoord::new(2 + dx, 2 + dy)] {
+            apply_command(
+                &mut state,
+                &Command::PlaceAirportArea {
+                    origin,
+                    axis_y: false,
+                    spec: crate::AirportSpecId::Small,
+                },
+            )
+            .unwrap();
+        }
+        let start = state.stations[0].pos;
+        let end = state.stations[1].pos;
+        assert_eq!((end.x - start.x, end.y - start.y), (dx, dy));
+        let mut model = crate::engine_by_id(ENGINE_AIRCRAFT_DAKOTA).unwrap().clone();
+        model.aircraft_range = 10;
+        state.engine_catalog = vec![model];
+        for id in [1, 2] {
+            let mut plane = crate::Vehicle::new(id, VehicleKind::Aircraft, start, end);
+            plane.engine_id = Some(ENGINE_AIRCRAFT_DAKOTA);
+            state.vehicles.push(plane);
+        }
+        apply_command(
+            &mut state,
+            &Command::SetVehicleStationOrders(1, vec![start, end]),
+        )
+        .unwrap();
+        apply_command(&mut state, &Command::SetVehicleStationOrders(2, vec![end])).unwrap();
+        let saved = state.vehicles[1].orders.clone();
+        let cmd = Command::CloneVehicleOrders {
+            from_vehicle_id: 1,
+            to_vehicle_id: 2,
+        };
+        assert_eq!(
+            command_would_fail(&state, &cmd),
+            (!allowed).then_some(CommandError::AircraftInsufficientRange)
+        );
+        let result = apply_command(&mut state, &cmd);
+        if allowed {
+            result.unwrap();
+            assert_eq!(state.vehicles[1].orders, state.vehicles[0].orders);
+        } else {
+            assert_eq!(result.unwrap_err(), CommandError::AircraftInsufficientRange);
+            assert_eq!(state.vehicles[1].orders, saved);
+        }
+    }
+}

@@ -1104,6 +1104,7 @@ mod tests {
         state.construction.distant_join_stations = false;
         state.construction.wagon_speed_limits = false;
         state.construction.disable_elrails = true;
+        state.construction.aircraft_range = false;
         state.construction.plane_speed = 2;
         state.construction.plane_crashes = 1;
         state.pathfinding.wait_for_pbs_path = 7;
@@ -3503,6 +3504,7 @@ mod tests {
         // El smoke dedicado acredita que la red eléctrica desactivada viaja
         // como setting nativo y sobrevive al re-guardado.
         state.construction.disable_elrails = true;
+        state.construction.aircraft_range = false;
         state.construction.plane_speed = 2;
         state.construction.plane_crashes = 1;
         state.construction.oil_refinery_limit = 48;

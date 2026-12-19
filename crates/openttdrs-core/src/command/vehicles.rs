@@ -1115,11 +1115,62 @@ fn ensure_tram_bits_for_depot_exit(state: &mut GameState, depot: TileCoord, exit
     }
 }
 
-pub(super) fn clone_vehicle_orders(
-    state: &mut GameState,
+/// Match `CheckAircraftOrderDistance` on order copying. A manual insertion can
+/// still create a leg that is too long, as in `CmdInsertOrder`.
+fn aircraft_orders_in_range(
+    state: &GameState,
+    aircraft: &Vehicle,
+    orders: &[VehicleOrder],
+) -> bool {
+    if aircraft.kind != VehicleKind::Aircraft || !state.construction.aircraft_range {
+        return true;
+    }
+    let model = crate::newgrf_callback::engine_for_vehicle_catalog(&state.engine_catalog, aircraft);
+    let range = u32::from(model.aircraft_range);
+    if range == 0 || orders.len() < 2 {
+        return true;
+    }
+    // Explore both branches of conditional orders. Mark visited indices per
+    // origin to bound cycles without recursing through untrusted save data.
+    let mut visited = vec![usize::MAX; orders.len()];
+    let mut pending = Vec::new();
+    for (origin, order) in orders.iter().enumerate() {
+        if matches!(
+            order,
+            VehicleOrder::Tile(_) | VehicleOrder::Conditional { .. }
+        ) {
+            continue;
+        }
+        pending.push((origin + 1) % orders.len());
+        while let Some(next) = pending.pop() {
+            if next >= orders.len() || visited[next] == origin {
+                continue;
+            }
+            visited[next] = origin;
+            match orders[next] {
+                VehicleOrder::Conditional { jump_to, .. } => {
+                    pending.push(jump_to);
+                    pending.push((next + 1) % orders.len());
+                }
+                VehicleOrder::Tile(_) => {}
+                target => {
+                    if crate::house_spec::distance_square(order.destination(), target.destination())
+                        > range * range
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn check_clone_vehicle_orders(
+    state: &GameState,
     from_vehicle_id: u32,
     to_vehicle_id: u32,
-) -> Result<(), CommandError> {
+) -> Result<(usize, usize), CommandError> {
     require_vehicle_owned_by_active(state, from_vehicle_id)?;
     require_vehicle_owned_by_active(state, to_vehicle_id)?;
     let Some(src_idx) = state.vehicles.iter().position(|v| v.id == from_vehicle_id) else {
@@ -1128,6 +1179,22 @@ pub(super) fn clone_vehicle_orders(
     let Some(dst_idx) = state.vehicles.iter().position(|v| v.id == to_vehicle_id) else {
         return Err(CommandError::VehicleNotFound);
     };
+    if !aircraft_orders_in_range(
+        state,
+        &state.vehicles[dst_idx],
+        &state.vehicles[src_idx].orders,
+    ) {
+        return Err(CommandError::AircraftInsufficientRange);
+    }
+    Ok((src_idx, dst_idx))
+}
+
+pub(super) fn clone_vehicle_orders(
+    state: &mut GameState,
+    from_vehicle_id: u32,
+    to_vehicle_id: u32,
+) -> Result<(), CommandError> {
+    let (src_idx, dst_idx) = check_clone_vehicle_orders(state, from_vehicle_id, to_vehicle_id)?;
     let src_orders = state.vehicles[src_idx].orders.clone();
     state.vehicles[dst_idx].set_vehicle_orders(src_orders);
     Ok(())

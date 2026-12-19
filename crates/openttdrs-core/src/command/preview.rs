@@ -429,6 +429,11 @@ fn preview_build_cmd(state: &GameState, cmd: &Command) -> Option<CommandError> {
                 Some(CommandError::EngineNotFound)
             }
         }
+        Command::CloneVehicleOrders {
+            from_vehicle_id,
+            to_vehicle_id,
+        } => super::vehicles::check_clone_vehicle_orders(state, *from_vehicle_id, *to_vehicle_id)
+            .err(),
         Command::PlaceIndustry(_)
         | Command::PlaceIndustryKind(_, _)
         | Command::PlaceIndustrySpec(_, _)
@@ -445,7 +450,6 @@ fn preview_build_cmd(state: &GameState, cmd: &Command) -> Option<CommandError> {
         | Command::MoveRailVehicle { .. }
         | Command::SellVehicle(..)
         | Command::ToggleVehicleRunning(..)
-        | Command::CloneVehicleOrders { .. }
         | Command::CloneVehicleAtDepot { .. }
         | Command::SellAllVehiclesAtDepot(..)
         | Command::RemoveVehicleOrderAt { .. }

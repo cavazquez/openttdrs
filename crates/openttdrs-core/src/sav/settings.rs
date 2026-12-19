@@ -192,6 +192,13 @@ pub(crate) fn settings_from_chunks(chunks: &[RawChunk]) -> ParsedSettings {
                 parsed.construction.disable_elrails = value;
                 found = true;
             }
+            if let Some(value) = record_get(&record, "vehicle.aircraft_range")
+                .and_then(SlValue::as_u64)
+                .and_then(bool_from_u64)
+            {
+                parsed.construction.aircraft_range = value;
+                found = true;
+            }
             if let Some(value) = record_get(&record, "vehicle.plane_speed")
                 .and_then(SlValue::as_u64)
                 .and_then(|value| u8::try_from(value).ok())

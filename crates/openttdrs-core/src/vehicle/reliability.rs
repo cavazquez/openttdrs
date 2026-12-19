@@ -89,8 +89,15 @@ fn scale_reliability_to_openttd(reliability: u16) -> u32 {
 }
 
 fn decay_reliability_port(reliability: u16, spd_dec: u16) -> u16 {
-    let dec = u32::from(spd_dec) * 10000 / 65535;
-    reliability.saturating_sub(u16::try_from(dec).unwrap_or(u16::MAX))
+    // Recover the smallest native value that maps to this stored percentage.
+    // Subtract in native units before rounding, so zero decrement is lossless.
+    let raw =
+        (u32::from(reliability.min(10_000)) * u32::from(u16::MAX)).div_ceil(PORT_RELIABILITY_MAX);
+    reliability_from_openttd(
+        u16::try_from(raw)
+            .unwrap_or(u16::MAX)
+            .saturating_sub(spd_dec),
+    )
 }
 
 fn effective_reliability_for_breakdown(
@@ -418,7 +425,7 @@ impl super::model::Vehicle {
 
     /// Barrido diario de economía: decaimiento de fiabilidad y acumulación de avería.
     pub fn check_vehicle_breakdown(&mut self, rng: &mut Randomizer) {
-        self.check_vehicle_breakdown_with_setting(rng, 2, false);
+        self.check_vehicle_breakdown_with_setting(rng, 2, false, &[]);
     }
 
     /// Variante que respeta `difficulty.vehicle_breakdowns` de `OpenTTD`:
@@ -428,18 +435,22 @@ impl super::model::Vehicle {
         rng: &mut Randomizer,
         breakdown_level: u8,
         no_servicing_if_no_breakdowns: bool,
+        catalog: &[crate::engine::EngineDef],
     ) {
-        if breakdown_level == 0 && no_servicing_if_no_breakdowns {
+        let loading = self.awaiting_load_window || self.cargo_transfer_active();
+        if (breakdown_level == 0 && no_servicing_if_no_breakdowns)
+            || (breakdown_level == 1 && loading)
+        {
             return;
         }
-        self.reliability = decay_reliability_port(self.reliability, self.reliability_spd_dec);
+        let engine = crate::newgrf_callback::engine_for_vehicle_catalog(catalog, self);
+        let source = crate::engine::engine_reliability_source(engine, catalog);
+        let maximum = u16::from(source.reliability_pct) * 100;
+        self.reliability =
+            decay_reliability_port(self.reliability, self.reliability_spd_dec).min(maximum);
         self.needs_servicing = self.requires_service();
 
-        if breakdown_level == 0
-            || !self.running
-            || self.awaiting_load_window
-            || self.cargo_transfer_active()
-        {
+        if breakdown_level == 0 || !self.running || loading {
             return;
         }
         if self.breakdown_ctr != 0 {
@@ -626,6 +637,7 @@ pub(crate) fn process_vehicle_economy_day(state: &mut crate::GameState) {
                     &mut state.random,
                     breakdown_level,
                     no_servicing,
+                    &state.engine_catalog,
                 );
             }
             // `RunEconomyVehicleDayProc` llama `OnNewEconomyDay` para este
@@ -1184,7 +1196,7 @@ mod tests {
         v.cur_speed = 100;
         v.reliability = 100;
         v.breakdown_chance = 250;
-        v.check_vehicle_breakdown_with_setting(&mut Randomizer::new(7), 0, false);
+        v.check_vehicle_breakdown_with_setting(&mut Randomizer::new(7), 0, false, &[]);
         assert_eq!(v.breakdown_ctr, 0);
         assert_eq!(v.breakdown_chance, 250);
     }
@@ -1564,7 +1576,54 @@ mod tests {
     }
 
     #[test]
-    fn reduced_breakdowns_decay_reliability_during_loading_window() {
+    fn daily_reliability_and_rng_match_openttd_16() {
+        let cases = include_str!("../../tests/fixtures/parity/breakdown_16_0.tsv");
+        let mut tested = 0;
+        for line in cases.lines().skip(1) {
+            let row: Vec<_> = line.split('\t').collect();
+            let mut state = crate::GameState::new(8, 8);
+            state.random = Randomizer::new(7);
+            state.vehicle_breakdowns = row[1].parse().unwrap();
+            state.economy_timer.date_fract = 0;
+            let mut model = crate::engine::engine_by_id(crate::engine::ENGINE_BUS_MPS)
+                .unwrap()
+                .clone();
+            model.reliability_pct = 60;
+            assert_eq!(reliability_from_openttd(row[3].parse().unwrap()), 6000);
+            let pos = TileCoord::new(2, 2);
+            let mut vehicle = Vehicle::new(1, VehicleKind::Bus, pos, pos);
+            vehicle.engine_id = Some(model.id);
+            vehicle.running = true;
+            vehicle.cargo_loading = row[0] == "load";
+            vehicle.cargo_unloading = row[0] == "unload";
+            vehicle.cur_speed = if row[0] == "running" { 24 } else { 0 };
+            vehicle.reliability = reliability_from_openttd(row[2].parse().unwrap());
+            vehicle.reliability_spd_dec = row[4].parse().unwrap();
+            state.engine_catalog = vec![model];
+            state.vehicles.push(vehicle);
+
+            process_vehicle_economy_day(&mut state);
+
+            assert_eq!(
+                state.vehicles[0].reliability,
+                reliability_from_openttd(row[5].parse().unwrap()),
+                "{line}"
+            );
+            assert_eq!(
+                state.random.state,
+                [
+                    row[6].parse::<u32>().unwrap(),
+                    row[7].parse::<u32>().unwrap()
+                ],
+                "{line}"
+            );
+            tested += 1;
+        }
+        assert_eq!(tested, 12);
+    }
+
+    #[test]
+    fn reduced_breakdowns_preserve_reliability_during_loading_window() {
         let pos = TileCoord::new(1, 1);
         let mut vehicle = Vehicle::new(1, VehicleKind::Bus, pos, pos);
         vehicle.running = true;
@@ -1575,9 +1634,9 @@ mod tests {
         vehicle.breakdown_chance = 17;
         let reliability_before = vehicle.reliability;
 
-        vehicle.check_vehicle_breakdown_with_setting(&mut Randomizer::new(7), 1, false);
+        vehicle.check_vehicle_breakdown_with_setting(&mut Randomizer::new(7), 1, false, &[]);
 
-        assert!(vehicle.reliability < reliability_before);
+        assert_eq!(vehicle.reliability, reliability_before);
         assert_eq!(vehicle.breakdown_chance, 17);
         assert_eq!(vehicle.breakdown_ctr, 0);
     }

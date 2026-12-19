@@ -470,6 +470,7 @@ struct ShipWire {
     state: u8,
     path: Vec<u8>,
     rotation: u8,
+    flags: u8,
 }
 
 /// Campos específicos de `SlVehicleTrain` (`vehicle_sl.cpp`).
@@ -558,6 +559,7 @@ fn ship_wire_for(v: &Vehicle) -> ShipWire {
         state,
         path: v.ship_path.clone(),
         rotation: v.ship_rotation,
+        flags: v.ship_flags,
     }
 }
 
@@ -598,6 +600,7 @@ fn write_ship_fields(buf: &mut Vec<u8>, ship: &ShipWire) -> Result<(), SavError>
     )?;
     buf.extend_from_slice(&ship.path);
     buf.push(ship.rotation);
+    buf.push(ship.flags);
     Ok(())
 }
 
@@ -1532,6 +1535,7 @@ fn append_vehs_header(header: &mut Vec<u8>) -> Result<(), SavError> {
     append_field(header, 2, "state")?;
     append_field(header, 0x1B, "path")?;
     append_field(header, 2, "rotation")?;
+    append_field(header, 2, "flags")?;
     header.push(0);
     append_vehs_common_fields(header)?;
     append_field(header, 2, "trackdir")?;

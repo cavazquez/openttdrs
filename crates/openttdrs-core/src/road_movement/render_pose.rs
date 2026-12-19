@@ -286,7 +286,14 @@ pub fn vehicle_render_direction_at_with_map(
     if v.kind == VehicleKind::Ship {
         // `ShipController` rota el sprite en `ship_rotation` mientras
         // `direction` ya apunta al siguiente tramo navegable.
-        return v.ship_rotation & 7;
+        // GetImage keeps an asymmetric sprite facing the same way when
+        // the opposite bow takes over, independently of track direction.
+        let rotation = v.ship_rotation & 7;
+        return if v.ship_flags & crate::ship_movement::SHIP_SECOND_END_FACING_FORWARD != 0 {
+            crate::vehicle::reverse_direction(rotation)
+        } else {
+            rotation
+        };
     }
     if matches!(v.kind, VehicleKind::Train)
         && let Some(map) = map

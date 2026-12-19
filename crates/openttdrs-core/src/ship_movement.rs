@@ -811,6 +811,21 @@ pub(crate) fn ship_track_exit_diagdir(entry: u8, track: u8) -> Option<u8> {
     (exit != INVALID).then_some(exit)
 }
 
+const ENGINE_IS_DOUBLE_ENDED: u32 = 1 << 5;
+pub(crate) const SHIP_SECOND_END_FACING_FORWARD: u8 = 1;
+
+fn begin_ship_reversal(v: &mut Vehicle, engine_catalog: &[crate::engine::EngineDef]) {
+    let engine = crate::newgrf_callback::engine_for_vehicle_catalog(engine_catalog, v);
+    if engine.extra_flags & ENGINE_IS_DOUBLE_ENDED != 0 {
+        v.ship_rotation = crate::vehicle::reverse_direction(v.ship_rotation);
+        v.ship_flags ^= SHIP_SECOND_END_FACING_FORWARD;
+    }
+    remember_ship_rotation_position(v);
+    v.cur_speed = 0;
+    v.path.clear();
+    v.ship_path.clear();
+}
+
 /// Equivalente local de `ReverseShipIntoTrackdir`.
 ///
 /// `CheckShipReverse` nativo restringe la búsqueda al lado desde el que el
@@ -892,13 +907,10 @@ fn reverse_ship_into_trackdir(
         return false;
     };
 
-    remember_ship_rotation_position(v);
+    begin_ship_reversal(v, engine_catalog);
     v.direction = direction;
     v.ship_track = track;
     v.ship_state = ship_state_for_track(track);
-    v.cur_speed = 0;
-    v.path.clear();
-    v.ship_path.clear();
     true
 }
 
@@ -914,11 +926,8 @@ fn reverse_ship_after_blocked_track(
     {
         return;
     }
-    remember_ship_rotation_position(v);
+    begin_ship_reversal(v, engine_catalog);
     v.direction = crate::vehicle::reverse_direction(v.direction);
-    v.cur_speed = 0;
-    v.path.clear();
-    v.ship_path.clear();
 }
 
 /// Dirección del paso que sigue a una tesela del path naval.
@@ -1958,6 +1967,71 @@ mod tests {
         v.set_cruise_speed();
         v.step();
         assert_eq!(v.pos, TileCoord::new(0, 0));
+    }
+
+    #[test]
+    fn double_ended_ship_changes_bow_without_flipping_the_sprite() {
+        let mut map = Map::new_flat(6, 3, 0);
+        for x in 1..=4 {
+            map.set_kind(TileCoord::new(x, 1), TileKind::Water).unwrap();
+        }
+        let cases = include_str!("../tests/fixtures/parity/ship_16_0.tsv");
+        for row in cases.lines().skip(1) {
+            let [bits, direction, rotation, flags, visible]: [u8; 5] = row
+                .split_whitespace()
+                .map(|n| n.parse().unwrap())
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap();
+            let mut engine = crate::engine::engine_by_id(crate::engine::ENGINE_SHIP_MPS)
+                .unwrap()
+                .clone();
+            engine.id = crate::engine::NEWGRF_ENGINE_ID_BASE;
+            engine.extra_flags = u32::from(bits);
+            let start = TileCoord::new(2, 1);
+            let mut ship = Vehicle::new(4, VehicleKind::Ship, start, TileCoord::new(1, 1));
+            ship.engine_id = Some(engine.id);
+            ship.direction = DIR_SW;
+            ship.ship_rotation = DIR_SW;
+            ship.ship_track = TRACK_X;
+            ship.ship_state = SHIP_STATE_TRACK_X;
+            ship.ship_pos_valid = true;
+            ship.ship_x = 40;
+            ship.ship_y = 24;
+            let catalog = [engine];
+            for channel in [None, Some(&map)] {
+                let mut v = ship.clone();
+                reverse_ship_after_blocked_track(
+                    &mut v,
+                    channel,
+                    &catalog,
+                    PathfindingSettings::default(),
+                    None,
+                );
+                assert_eq!((v.pos, v.cur_speed), (start, 0));
+                assert_eq!(
+                    (v.direction, v.ship_rotation, v.ship_flags),
+                    (direction, rotation, flags)
+                );
+                assert_eq!(crate::vehicle_render_direction(&v, 0), visible);
+                if flags != 0 {
+                    reverse_ship_after_blocked_track(
+                        &mut v,
+                        None,
+                        &catalog,
+                        PathfindingSettings::default(),
+                        None,
+                    );
+                    assert_eq!(
+                        (v.direction, v.ship_rotation, v.ship_flags),
+                        (DIR_SW, DIR_SW, 0)
+                    );
+                    assert_eq!(crate::vehicle_render_direction(&v, 0), DIR_SW);
+                } else {
+                    assert_ne!(v.direction, v.ship_rotation);
+                }
+            }
+        }
     }
 
     #[test]

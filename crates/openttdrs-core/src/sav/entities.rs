@@ -2360,6 +2360,8 @@ pub struct SavVehicle {
     pub ship_state: u8,
     /// Rotación gráfica persistida por `SlVehicleShip`.
     pub ship_rotation: u8,
+    /// Bandera de proa activa y bits adicionales del barco.
+    pub ship_flags: u8,
     /// Caché de ruta nativo de barco (`Ship::path`, sólo `Trackdir`).
     pub ship_path: Vec<u8>,
     /// Track derivado de `ship_state`, cuando el estado representa una vía
@@ -2900,7 +2902,7 @@ pub(crate) fn vehicles_from_chunks(
         } else {
             Vec::new()
         };
-        let (ship_state, ship_rotation, ship_track) = if kind == SavVehicleKind::Ship {
+        let (ship_state, ship_rotation, ship_flags, ship_track) = if kind == SavVehicleKind::Ship {
             let state = record_get(sub, "state")
                 .and_then(SlValue::as_u64)
                 .and_then(|value| u8::try_from(value).ok())
@@ -2909,9 +2911,13 @@ pub(crate) fn vehicles_from_chunks(
                 .and_then(SlValue::as_u64)
                 .and_then(|value| u8::try_from(value).ok())
                 .unwrap_or(0);
-            (state, rotation, ship_track_from_state(state))
+            let flags = record_get(sub, "flags")
+                .and_then(SlValue::as_u64)
+                .and_then(|value| u8::try_from(value).ok())
+                .unwrap_or(0);
+            (state, rotation, flags, ship_track_from_state(state))
         } else {
-            (0, 0, 0)
+            (0, 0, 0, 0)
         };
         let (
             train_crash_anim_pos,
@@ -3346,6 +3352,7 @@ pub(crate) fn vehicles_from_chunks(
             train_wait_counter,
             ship_state,
             ship_rotation,
+            ship_flags,
             ship_path,
             ship_track,
             direction,

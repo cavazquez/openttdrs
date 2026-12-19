@@ -382,6 +382,9 @@ pub struct Vehicle {
     /// Rotación gráfica persistida por `SlVehicleShip`.
     #[serde(default)]
     pub ship_rotation: u8,
+    /// `SlVehicleShip` flags. Bit zero selects the opposite bow.
+    #[serde(default)]
+    pub ship_flags: u8,
     /// Posición X antes del giro gráfico de un barco (`Ship::rotation_x_pos`).
     ///
     /// `OpenTTD` lo mantiene sólo durante la rotación y lo marca `NOSAVE`; `None`
@@ -884,6 +887,7 @@ impl Vehicle {
             ship_track: 0,
             ship_state: 0,
             ship_rotation: DIR_NE,
+            ship_flags: 0,
             ship_rotation_x_pos: None,
             ship_rotation_y_pos: None,
             ship_path: Vec::new(),

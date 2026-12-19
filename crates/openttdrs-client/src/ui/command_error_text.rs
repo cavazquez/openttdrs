@@ -99,6 +99,9 @@ pub const fn command_error_message(err: CommandError) -> &'static str {
         CommandError::InvalidBridgeSpan => {
             "Puente inválido: las orillas al mismo nivel y agua o terreno más bajo bajo el tramo."
         }
+        CommandError::BridgeTooLowForRailDepot => {
+            "El puente es demasiado bajo para el depósito ferroviario."
+        }
         CommandError::BridgeTooLowForRoadStop => {
             "El puente queda demasiado bajo para esta parada NewGRF."
         }
@@ -281,6 +284,7 @@ mod tests {
             CommandError::BridgeTypeNotAvailable,
             CommandError::InvalidBridgeSpan,
             CommandError::BridgeTooLowForRoadStop,
+            CommandError::BridgeTooLowForRailDepot,
             CommandError::BridgeTooLowForLock,
             CommandError::InvalidRailOnSlope,
             CommandError::CannotPlaceWaypointOnTrack,

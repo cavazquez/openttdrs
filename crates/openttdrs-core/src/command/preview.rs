@@ -190,7 +190,7 @@ fn preview_build_cmd(state: &GameState, cmd: &Command) -> Option<CommandError> {
             }),
         Command::PlaceRailDepot(c) => check_object_can_be_auto_cleared(state, *c)
             .err()
-            .or_else(|| preview_depot_any(map, *c, check_rail_depot_placement))
+            .or_else(|| check_rail_depot_placement(map, *c, 0).err())
             .or_else(|| {
                 crate::depot::next_free_depot_id(map)
                     .is_none()

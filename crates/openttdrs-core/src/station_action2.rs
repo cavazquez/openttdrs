@@ -275,6 +275,10 @@ fn populate_station_parent_scope(
         return;
     };
     town.copy_newgrf_parent_scope(spec.newgrf_grfid, ctx);
+    ctx.parent_vars.insert(
+        0x43,
+        crate::town::newgrf_nearby_station_count(lookup.map, town, lookup.stations),
+    );
 }
 
 /// Materializa `StationScope` `0x7A` usando la Badge Translation Table local

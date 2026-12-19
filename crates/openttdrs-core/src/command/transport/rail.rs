@@ -317,6 +317,9 @@ pub(in crate::command::transport) fn refresh_rail_neighbors(
     Ok(())
 }
 
+/// `OpenTTD` 16.0, `depot_type.h`, in terrain height levels above the highest corner.
+const MINIMAL_DEPOT_BRIDGE_HEIGHT: u16 = 3;
+
 pub(crate) fn check_rail_depot_placement(
     map: &Map,
     c: TileCoord,
@@ -330,6 +333,13 @@ pub(crate) fn check_rail_depot_placement(
             Err(CommandError::CannotPlaceStationOnOccupiedTile)
         }
         _ => {
+            if let Some(deck) = crate::bridge_height_over_tile(map, c) {
+                let ground = crate::town_expand::town_house_tile_max_z(map, c)
+                    .ok_or(CommandError::OutOfBounds)?;
+                if u16::from(ground) + MINIMAL_DEPOT_BRIDGE_HEIGHT > u16::from(deck) {
+                    return Err(CommandError::BridgeTooLowForRailDepot);
+                }
+            }
             if station_entrance_faces_rail(map, c, dir & 0x03) {
                 Ok(())
             } else {
@@ -360,11 +370,13 @@ pub(in crate::command) fn place_rail_depot_dir(
     }
     let depot_id =
         crate::depot::next_free_depot_id(&state.map).ok_or(CommandError::DepotPoolFull)?;
+    // Replacing the ground must not remove the span carried in MAPT.
+    let bridge = state.map.get(c).ok_or(CommandError::OutOfBounds)?.mapt & 0x0c;
     place_single_transport_tile_with_depot_id(
         state,
         c,
         TileKind::RailDepot,
-        0x10,
+        0x10 | bridge,
         (2 << 6) | dir,
         train_depot_build_cost(&state.global_economy, rail_cost_multiplier),
         depot_id,

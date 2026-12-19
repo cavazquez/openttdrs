@@ -154,6 +154,14 @@ fn spawn_save_window_panel(parent: &mut ChildSpawnerCommands, asset_server: &Ass
                         ui_text_font_loaded(asset_server, UiFontRole::Body),
                         TextColor(Color::srgb(0.95, 0.93, 0.8)),
                     ));
+                    spawn_action_button(
+                        row,
+                        asset_server,
+                        SaveWindowButton::NewFolder,
+                        "Crear carpeta",
+                        Color::srgb(0.28, 0.23, 0.16),
+                        None,
+                    );
                 });
 
             panel.spawn((

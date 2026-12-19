@@ -237,6 +237,10 @@ pub struct Map {
     /// Road/water topology, separate from changing rail signals/reservations.
     #[serde(skip)]
     navigation_revision: u64,
+    /// Town IDs touched by a station tile, keyed by position and radius.
+    /// Populated only by NewGRF station lookups. Never copied between maps.
+    #[serde(skip)]
+    nearby_towns: std::sync::RwLock<ahash::AHashMap<(TileCoord, i32), Vec<u16>>>,
 }
 
 impl Clone for Map {
@@ -251,6 +255,7 @@ impl Clone for Map {
             terminal_topology_revision: self.terminal_topology_revision,
             mutation_revision: self.mutation_revision,
             navigation_revision: self.navigation_revision,
+            nearby_towns: std::sync::RwLock::default(),
         }
     }
 }
@@ -346,6 +351,7 @@ impl<'de> serde::Deserialize<'de> for Map {
             terminal_topology_revision: 0,
             mutation_revision: 0,
             navigation_revision: 0,
+            nearby_towns: std::sync::RwLock::default(),
         })
     }
 }
@@ -386,6 +392,7 @@ impl Map {
             terminal_topology_revision: 0,
             mutation_revision: 0,
             navigation_revision: 0,
+            nearby_towns: std::sync::RwLock::default(),
         }
     }
 
@@ -486,6 +493,14 @@ impl Map {
         if previous != tile {
             self.mutation_revision = self.mutation_revision.wrapping_add(1);
         }
+        if (previous.kind == TileKind::House || tile.kind == TileKind::House)
+            && (previous.kind, previous.m2, previous.m2_hi) != (tile.kind, tile.m2, tile.m2_hi)
+        {
+            self.nearby_towns
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clear();
+        }
         if navigation_tile_changed(previous, tile) {
             self.navigation_revision = self.navigation_revision.wrapping_add(1);
         }
@@ -494,6 +509,40 @@ impl Map {
         {
             self.bump_terminal_topology_revision();
         }
+    }
+
+    /// A station serves a town when its catchment includes at least one house
+    /// owned by that town. The serviced station and the house may be on
+    /// opposite sides of the station's administrative town boundary.
+    pub(crate) fn catchment_touches_town(&self, pos: TileCoord, radius: i32, town: u16) -> bool {
+        let key = (pos, radius);
+        if let Some(ids) = self
+            .nearby_towns
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&key)
+        {
+            return ids.contains(&town);
+        }
+        let mut ids = Vec::new();
+        for y in pos.y.saturating_sub(radius)..=pos.y.saturating_add(radius) {
+            for x in pos.x.saturating_sub(radius)..=pos.x.saturating_add(radius) {
+                if let Some(tile) = self.get(TileCoord::new(x, y))
+                    && tile.kind == TileKind::House
+                {
+                    let id = u16::from_le_bytes([tile.m2, tile.m2_hi]);
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+            }
+        }
+        let found = ids.contains(&town);
+        self.nearby_towns
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key, ids);
+        found
     }
 
     fn bump_terminal_topology_revision(&mut self) {

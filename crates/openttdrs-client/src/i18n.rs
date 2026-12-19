@@ -1065,6 +1065,9 @@ pub(crate) fn text(locale: Locale, source: &str) -> &str {
         "El avión no tiene alcance para ese recorrido." => {
             "Aircraft range is too short for this route."
         }
+        "El puente es demasiado bajo para el depósito ferroviario." => {
+            "Bridge is too low for the train depot."
+        }
         "Parada incompatible con este vehículo." => "Stop is incompatible with this vehicle.",
         "Índice de orden inválido." => "Invalid order index.",
         "Ese ajuste solo aplica a paradas de estación." => {

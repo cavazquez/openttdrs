@@ -974,6 +974,32 @@ pub fn town_ticks_to_game_ticks(ticks: u16) -> u16 {
 static GROW_COUNT_VALUES_FUNDED: [u16; 6] = [120, 120, 120, 100, 80, 60];
 static GROW_COUNT_VALUES_NORMAL: [u16; 6] = [320, 420, 300, 220, 160, 100];
 
+/// `TownScopeResolver` 0x43. Use the default modified catchments of 16.0.
+/// Each station contributes once, including unused stations. The growth
+/// radius and the date of the last service play no part in this variable.
+pub(crate) fn newgrf_nearby_station_count(map: &Map, town: &Town, stations: &[Station]) -> u32 {
+    let Ok(id) = u16::try_from(town.id) else {
+        return 0;
+    };
+    let count = stations
+        .iter()
+        .filter(|st| {
+            let r = match st.stop_kind {
+                StopKind::BusStop | StopKind::TruckStop => 3,
+                StopKind::RailStation | StopKind::OilRig => 4,
+                StopKind::Dock => 5,
+                StopKind::Airport => station::station_catchment_radius(st),
+                StopKind::RailWaypoint | StopKind::RoadWaypoint | StopKind::Buoy => return false,
+            };
+            std::iter::once(&st.pos)
+                .chain(&st.joined_tiles)
+                .chain(&st.airport_tiles)
+                .any(|&c| map.catchment_touches_town(c, r, id))
+        })
+        .count();
+    u32::from(u16::try_from(count).unwrap_or(u16::MAX))
+}
+
 /// Estaciones cerca del pueblo que no son waypoints/boyas.
 fn stations_near_town<'a>(town: &'a Town, stations: &'a [Station]) -> Vec<&'a Station> {
     stations

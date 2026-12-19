@@ -178,33 +178,41 @@ fn road_blocked_for_overtaking(
     let Some(t) = map.get(tile) else {
         return true;
     };
-    if matches!(
-        t.kind,
-        TileKind::Station | TileKind::RoadDepot | TileKind::RailDepot | TileKind::Water
-    ) {
+    let along_x = matches!(dir, DIR_NE | DIR_SW);
+    let junction_or_barrier = if crate::map::is_road_level_crossing(t.mapt, t.m5, t.kind) {
+        if (t.m5 & 1 == 0) != along_x {
+            return true;
+        }
+        t.m5 & (1 << 5) != 0
+    } else if t.kind == TileKind::Road && t.m5 >> 6 == 0 {
+        // GetTileTrackStatus uses 0x100 for DRD 1 (SW/NW only) and 0x1
+        // for DRD 2 (NE/SE only), independent of the traffic side.
+        let straight = if along_x { 0x0a } else { 0x05 };
+        let forbidden = if matches!(dir, DIR_NE | DIR_SE) { 1 } else { 2 };
+        if t.m5 & straight != straight || crate::disallowed_road_directions(t.m5) & forbidden != 0 {
+            return true;
+        }
+        t.m5 & 0x0f != straight
+    } else {
         return true;
-    }
-    if crate::map::is_road_level_crossing(t.mapt, t.m5, t.kind) {
+    };
+    // The exception belongs to the tile AFTER the junction, even when
+    // the junction itself is the second tile inspected by the caller.
+    if junction_or_barrier
+        && !next_tile(tile, dir)
+            .and_then(|c| map.get(c))
+            .is_some_and(|next| {
+                next.kind == TileKind::Road
+                    && next.m5 >> 6 == 0
+                    && crate::disallowed_road_directions(next.m5) != 0
+            })
+    {
         return true;
     }
     // Otros vehículos en la tesela (salvo nosotros y el adelantado).
     vehicles.iter().enumerate().any(|(i, other)| {
-        i != v_idx
-            && i != blocker_idx
-            && is_road_vehicle_kind(other.kind)
-            && other.pos == tile
-            && (other.direction == dir || other.direction == opposite_dir(dir))
+        i != v_idx && i != blocker_idx && is_road_vehicle_kind(other.kind) && other.pos == tile
     })
-}
-
-fn opposite_dir(dir: u8) -> u8 {
-    match dir {
-        DIR_NE => DIR_SW,
-        DIR_SE => DIR_NW,
-        DIR_SW => DIR_NE,
-        DIR_NW => DIR_SE,
-        _ => dir,
-    }
 }
 
 #[cfg(test)]
@@ -286,6 +294,44 @@ mod tests {
 
         road_veh_check_overtake_with_catalog(&mut vehicles, 0, 1, None, &catalog);
         assert_eq!(vehicles[0].overtaking, RVSB_DRIVE_SIDE);
+    }
+
+    #[test]
+    fn trucks_only_pass_a_junction_with_a_one_way_exit() {
+        let mut faster = crate::engine::engine_by_id(crate::engine::ENGINE_TRUCK_MPS)
+            .unwrap()
+            .clone();
+        faster.id = crate::engine::NEWGRF_ENGINE_ID_BASE;
+        faster.max_speed = 100;
+        let mut slower = faster.clone();
+        slower.id += 1;
+        slower.max_speed = 90;
+        let catalog = [faster, slower];
+        let trucks = [bus_at(1, 0, 40), bus_at(2, 1, 30)];
+        let cases = include_str!("../../tests/fixtures/parity/overtake_16_0.tsv");
+        for row in cases.lines().skip(1) {
+            let [here, ahead, exit, expected]: [u8; 4] = row
+                .split_whitespace()
+                .map(|n| n.parse().unwrap())
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap();
+            let mut map = Map::new_flat(4, 3, 0);
+            for (x, m5) in (0..).zip([here, ahead, exit]) {
+                let pos = TileCoord::new(x, 1);
+                map.set_kind(pos, TileKind::Road).unwrap();
+                map.set_mapt_m5(pos, 0x20, m5).unwrap();
+            }
+            let mut vehicles = trucks.clone();
+            for (truck, engine) in vehicles.iter_mut().zip(&catalog) {
+                truck.kind = VehicleKind::Truck;
+                truck.pos.y = 1;
+                truck.engine_id = Some(engine.id);
+            }
+            road_veh_check_overtake_with_catalog(&mut vehicles, 0, 1, Some(&map), &catalog);
+            assert_eq!(vehicles[0].overtaking, expected, "{row}");
+            assert_eq!(vehicles[0].overtaking_ctr, 0);
+        }
     }
 
     #[test]

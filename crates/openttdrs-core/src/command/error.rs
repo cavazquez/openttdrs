@@ -111,6 +111,8 @@ pub enum CommandError {
     InvalidBridgeSpan,
     /// El tablero no deja el despeje declarado por un `RoadStop` `NewGRF`.
     BridgeTooLowForRoadStop,
+    /// El tablero queda a menos de tres niveles sobre el depósito ferroviario.
+    BridgeTooLowForRailDepot,
     /// El tablero no deja el despeje mínimo sobre una parte de una esclusa.
     BridgeTooLowForLock,
     /// `TrackBits` incompatibles con la pendiente de la tesela (`GetRailFoundation`).

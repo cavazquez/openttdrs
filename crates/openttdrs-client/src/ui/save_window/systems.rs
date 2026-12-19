@@ -18,10 +18,10 @@ use crate::ui::SimHudControls;
 use crate::ui::main_menu::{MainMenuCamera, MainMenuUi, leave_main_menu};
 
 use super::{
-    SAVE_WINDOW_ROWS, SaveWindowButton, SaveWindowConfirmText, SaveWindowMode, SaveWindowNameRow,
-    SaveWindowNameText, SaveWindowPageText, SaveWindowRoot, SaveWindowRow, SaveWindowRowText,
-    SaveWindowState, SaveWindowStatusText, SaveWindowTitle, default_save_name, list_save_entries,
-    sanitize_filename_char, save_dir_from,
+    SAVE_WINDOW_ROWS, SaveFileKind, SaveWindowButton, SaveWindowConfirmText, SaveWindowMode,
+    SaveWindowNameRow, SaveWindowNameText, SaveWindowPageText, SaveWindowRoot, SaveWindowRow,
+    SaveWindowRowText, SaveWindowState, SaveWindowStatusText, SaveWindowTitle, default_save_name,
+    sanitize_filename_char, valid_name,
 };
 
 /// Largo máximo del nombre al guardar.
@@ -153,6 +153,14 @@ pub(crate) fn handle_save_window_buttons(
         if idx >= state.entries.len() {
             continue;
         }
+        if state.entries[idx].kind == SaveFileKind::Directory {
+            let path = state.entries[idx].path.clone();
+            state.visit(path);
+            if let Ok(mut editable) = name_q.single_mut() {
+                editable.queue_edit(TextEdit::SelectAll);
+            }
+            return;
+        }
         state.selected = Some(idx);
         if state.mode == SaveWindowMode::Save {
             let name = state.entries[idx].name.clone();
@@ -185,6 +193,14 @@ pub(crate) fn handle_save_window_buttons(
                 let last = state.page_count() - 1;
                 state.page = (state.page + 1).min(last);
             }
+            SaveWindowButton::NewFolder => {
+                if state.mode == SaveWindowMode::Save
+                    && let Ok(mut editable) = name_q.single_mut()
+                {
+                    state.create_folder(&editable.value().to_string());
+                    editable.queue_edit(TextEdit::SelectAll);
+                }
+            }
             SaveWindowButton::Delete => {
                 let Some(idx) = state.selected else {
                     state.status = "Elegí una partida para borrar.".into();
@@ -195,10 +211,7 @@ pub(crate) fn handle_save_window_buttons(
                     Ok(()) => {
                         info!("Partida borrada: {}", entry.path.display());
                         state.status = format!("Borrada: {}", entry.name);
-                        state.selected = None;
-                        state.entries = list_save_entries(&save_dir_from(&hud.json_save_path));
-                        let last = state.page_count() - 1;
-                        state.page = state.page.min(last);
+                        state.refresh();
                     }
                     Err(e) => {
                         state.status = format!("No se pudo borrar {}: {e}", entry.name);
@@ -260,7 +273,11 @@ fn confirm_save(
         state.status = "Escribí un nombre para la partida.".into();
         return false;
     }
-    let dir = save_dir_from(&hud.json_save_path);
+    if !valid_name(name) {
+        state.status = "Nombre de partida inválido.".into();
+        return false;
+    }
+    let dir = state.directory.clone();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         state.status = format!("No se pudo crear {}: {e}", dir.display());
         return false;
@@ -352,7 +369,18 @@ pub(crate) fn sync_save_window(
         SaveWindowMode::Load => ("Cargar partida", "Cargar"),
     };
     for mut t in &mut texts.p0() {
-        **t = title.to_string();
+        **t = if state.directory == state.root {
+            title.to_string()
+        } else {
+            format!(
+                "{title} — {}",
+                state
+                    .directory
+                    .strip_prefix(&state.root)
+                    .unwrap_or(&state.directory)
+                    .display()
+            )
+        };
     }
     for mut t in &mut texts.p4() {
         **t = confirm.to_string();
@@ -374,6 +402,10 @@ pub(crate) fn sync_save_window(
     for (row_text, mut t) in &mut texts.p1() {
         let idx = state.page * SAVE_WINDOW_ROWS + row_text.slot;
         if let Some(entry) = state.entries.get(idx) {
+            if entry.kind == SaveFileKind::Directory {
+                **t = format!("[{}]", entry.name);
+                continue;
+            }
             **t = format!(
                 "{:<30} {}  {:>9}",
                 entry.name, entry.modified_label, entry.size_label
@@ -439,6 +471,76 @@ mod tests {
 
     fn press(world: &mut World, button: SaveWindowButton) {
         world.spawn((UiButton, button, UiInteraction::Pressed));
+    }
+
+    #[test]
+    fn create_and_reopen_kale_directory_from_save_window_preserves_existing_sav() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let start = root.join("initial.sav").to_string_lossy().into_owned();
+        let mut world = base_world(&start);
+        world
+            .resource_mut::<SaveWindowState>()
+            .open_in_mode(SaveWindowMode::Save, root);
+        let set_name = |world: &mut World, name: &str| {
+            let mut query = world.query::<&mut EditableText>();
+            query.single_mut(world).unwrap().editor_mut().set_text(name);
+        };
+        let click = |world: &mut World, action| {
+            let id = world.spawn((UiButton, action, UiInteraction::Pressed)).id();
+            world.run_system_once(handle_save_window_buttons).unwrap();
+            world.despawn(id);
+        };
+        let select = |world: &mut World, slot| {
+            let id = world
+                .spawn((UiButton, SaveWindowRow { slot }, UiInteraction::Pressed))
+                .id();
+            world.run_system_once(handle_save_window_buttons).unwrap();
+            world.despawn(id);
+        };
+
+        for bad in ["", ".", "..", "../Kale", "sub/Kale"] {
+            set_name(&mut world, bad);
+            click(&mut world, SaveWindowButton::NewFolder);
+            assert!(!world.resource::<SaveWindowState>().status.is_empty());
+            assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
+        }
+        set_name(&mut world, "Kale");
+        click(&mut world, SaveWindowButton::NewFolder);
+        let state = world.resource::<SaveWindowState>();
+        assert_eq!(state.entries[0].name, "Kale");
+        assert!(state.entries[0].kind == super::SaveFileKind::Directory);
+        select(&mut world, 0);
+        assert_eq!(
+            world.resource::<SaveWindowState>().directory,
+            root.join("Kale")
+        );
+        set_name(&mut world, "viaje");
+        click(&mut world, SaveWindowButton::Confirm);
+        let saved = root.join("Kale/viaje.sav");
+        let bytes = std::fs::read(&saved).unwrap();
+        assert!(super::load_state_from_path(&saved).is_ok());
+        assert!(!root.join("viaje.sav").exists());
+
+        world
+            .resource_mut::<SaveWindowState>()
+            .open_in_mode(SaveWindowMode::Save, &root.join("Kale"));
+        select(&mut world, 0); // parent
+        set_name(&mut world, "Kale");
+        click(&mut world, SaveWindowButton::NewFolder);
+        let state = world.resource::<SaveWindowState>();
+        assert!(state.status.starts_with("Ya existe"));
+        assert_eq!(state.directory, root);
+        assert_eq!(std::fs::read(&saved).unwrap(), bytes);
+
+        world
+            .resource_mut::<SaveWindowState>()
+            .open_in_mode(SaveWindowMode::Load, root);
+        select(&mut world, 0);
+        select(&mut world, 1);
+        click(&mut world, SaveWindowButton::Confirm);
+        assert!(!world.resource::<SaveWindowState>().open);
+        assert!(world.resource::<RemapMapVisualsPending>().is_pending());
     }
 
     #[test]

@@ -1,0 +1,26 @@
+{
+  "seed": 42,
+  "size": 64,
+  "climate": 2,
+  "placements": 485,
+  "rainforest": 97,
+  "trace_sha256": "3156e2fb67c92c1381948782ca1a96049f220c6178a5fa13749e81ec0489626e",
+  "before": {
+    "rng": [
+      3881715875,
+      715362787
+    ],
+    "sha256": "68a42fa53f79551adb025275441bf732bc31dcf4f2cd41a10f30e54e133e4c2f",
+    "changed_tiles": 0,
+    "changed_blocks": 0
+  },
+  "after": {
+    "rng": [
+      1772576093,
+      638695721
+    ],
+    "sha256": "269ae11952e2d66f55e597d3ac42311667ac10499c0ef61bff592b67d99b24a2",
+    "changed_tiles": 0,
+    "changed_blocks": 0
+  }
+}

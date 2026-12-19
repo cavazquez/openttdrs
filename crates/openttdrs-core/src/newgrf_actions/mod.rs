@@ -2355,6 +2355,55 @@ mod tests {
     }
 
     #[test]
+    fn aircraft_range_word_preserves_following_property_in_catalog() {
+        let action0 = [
+            0,
+            ACTION0_FEATURE_AIRCRAFT,
+            2,
+            2,
+            9,
+            0x1f,
+            0,
+            0,
+            1,
+            2, // two little-endian words
+            0x11,
+            7,
+            9, // mail capacities
+        ];
+        let bytes = build_grf_v2_with_action0_and_action8(
+            &action0,
+            [b'R', b'G', 0, 1],
+            "aircraft-range",
+            "",
+        );
+        let dir = tempfile_dir_with("aircraft-range.grf", &bytes);
+        let mut state = GameState::new(4, 4);
+        state
+            .newgrf_stack
+            .push(crate::NewGrfEntry::new("aircraft-range.grf", 0x5247_0001));
+        apply_newgrf_vehicles_trains(&mut state, &[&dir]);
+        let mut models: Vec<_> = state
+            .engine_catalog
+            .iter()
+            .filter(|e| e.from_newgrf && e.kind == VehicleKind::Aircraft)
+            .map(|e| (e.aircraft_range, e.mail_capacity))
+            .collect();
+        models.sort_unstable();
+        let oracle = include_str!("../../tests/fixtures/parity/aircraft_range_16_0.tsv");
+        let expected: Vec<_> = oracle
+            .lines()
+            .skip(1)
+            .take(2)
+            .map(|line| {
+                let (range, mail) = line.split_once('\t').unwrap();
+                (range.parse::<u16>().unwrap(), mail.parse::<u16>().unwrap())
+            })
+            .collect();
+        assert_eq!(models, expected);
+    }
+
+    #[test]
     fn aircraft_mail_capacity_property_reaches_engine_catalog() {
         let action0 = [
             0x00,

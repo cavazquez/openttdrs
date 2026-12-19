@@ -558,6 +558,7 @@ fn build_vehicle_at_depot_buys_newgrf_train_from_catalog() {
         cargo_classes_specified: false,
         is_helicopter: false,
         is_large_aircraft: false,
+        aircraft_range: 0,
         sprite_stack: false,
         ocean_speed_frac: 0,
         canal_speed_frac: 0,

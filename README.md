@@ -13,13 +13,15 @@
 [![CI](https://github.com/cavazquez/openttdrs/actions/workflows/ci.yml/badge.svg)](https://github.com/cavazquez/openttdrs/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/cavazquez/openttdrs/graph/badge.svg)](https://codecov.io/gh/cavazquez/openttdrs)
 [![GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
-[![Rust MSRV](https://img.shields.io/badge/rust-1.98%2B-orange.svg)](https://doc.rust-lang.org/stable/releases.html)
-[![Bevy](https://img.shields.io/badge/Bevy-0.20.0-C659D4.svg)](https://bevyengine.org/)
+[![Rust MSRV](https://img.shields.io/badge/rust-1.100.1%2B-orange.svg)](https://doc.rust-lang.org/stable/releases.html)
+[![Bevy](https://img.shields.io/badge/Bevy-0.20.1-C659D4.svg)](https://bevyengine.org/)
 [![Snap Store](https://snapcraft.io/openttdrs/badge.svg)](https://snapcraft.io/openttdrs)
 
 An independent isometric transport simulation inspired by [OpenTTD](https://www.openttd.org/), built with **Rust** and [Bevy](https://bevyengine.org/). It is an early, playable alpha: expect rough edges and incomplete OpenTTD compatibility.
 
 **AI disclosure:** all code in this repository is AI-generated. I guide the project, make the design decisions, review changes, and run builds and tests.
+
+The current comparison target is [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). See the [compatibility review](docs/audits/2026-12-19-openttd-16.md) for verified cases and open work.
 
 ## Gameplay
 
@@ -66,7 +68,7 @@ Linux x86_64, Windows x86_64, and macOS arm64 packages and SHA-256 checksums are
 
 ## Run from source
 
-You need Rust **1.98 or newer** and the native window/audio libraries required by Bevy. On Ubuntu and Debian, the project’s CI dependency list is in [.github/apt-packages.txt](.github/apt-packages.txt).
+You need Rust **1.100.1 or newer** and the native window/audio libraries required by Bevy. On Ubuntu and Debian, the project’s CI dependency list is in [.github/apt-packages.txt](.github/apt-packages.txt).
 
 ~~~bash
 git clone https://github.com/cavazquez/openttdrs.git

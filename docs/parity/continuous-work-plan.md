@@ -1,7 +1,12 @@
-# Corte V1 — aceptación acotada por área
+# Plan de paridad con OpenTTD 16.0
 
-Actualizado: **2026-10-11**. Base histórica V1: `84144747`;
-base del corte alpha.4: `f1c3a5fc`; base de mejoras alpha.5: `2a497cab`.
+Actualizado el **2026-12-19**. La [auditoría](../audits/2026-12-19-openttd-16.md)
+del código en `0a353515` define el alcance actual. Los
+[issues activos](../PARIDAD.md#paridad-con-openttd-160) tienen criterios individuales.
+
+## Cortes publicados
+
+Las bases históricas fueron `84144747` para V1, `f1c3a5fc` para alpha.4 y `2a497cab` para alpha.5.
 Las fuentes del Snap y los paquetes GitHub alpha.6 se identifican en la
 evidencia de publicación enlazada abajo.
 
@@ -121,9 +126,15 @@ o generación.
 
 ## Backlog ejecutable
 
-No hay issues GitHub V1 activos. Los contratos #582–#604 cerraron con CI, dry-runs de
-paquetes y evidencia de aceptación según corresponda. El [manifiesto]
-(active-backlog.json) y el bloque activo de `PARIDAD.md` están vacíos.
+El [manifiesto](active-backlog.json) identifica las tareas activas de 16.0.
+Empezar por las reglas que ya tienen un caso acotado y por el acceso a la referencia.
+
+1. Conservar fiabilidad y pagos (#613–#615) y adaptar la traza de árboles (#611).
+2. Proteger los datos importados (#616–#618 y #629) y el final de vía (#619).
+3. Comparar inversiones, adelantamientos y autonomía (#620–#624). Leer primero el alcance del avión en #623.
+4. Validar altura y dibujo de puentes (#625–#626), terreno (#612), ciudades (#627) y guardado (#628).
+
+Los contratos V1 #582–#604 quedan cerrados con su evidencia histórica.
 AIR-POSE, MENU-DIR, MENU-POS y AIR-ORACLE están resueltos en el
 [contrato del corte](aircraft-render-alpha4.md). Antes de ALPHA4, el usuario
 autorizó las siete correcciones de [controles y poses](controls-regressions-alpha4.md),

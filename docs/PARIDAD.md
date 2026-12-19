@@ -6,7 +6,15 @@ compatibilidad `.sav` está en
 [`parity/sav-compatibility.md`](parity/sav-compatibility.md); pin JSON y
 capturas siguen en `docs/parity/`.
 
-**Dirección vigente (2026-09-19):** se abre el
+**Referencia vigente al 2026-12-19** · OpenTTD 16.0, commit
+`c86acf0b05839aa7b973bef5f8591a60caa8a13a`. Sobre la base `0a353515` se
+revisaron las diferencias frente a 15.3 y se abrió el
+[plan de paridad con 16.0](#paridad-con-openttd-160). La
+[auditoría del proyecto](audits/2026-12-19-openttd-16.md) distingue las pruebas
+con el ejecutable oficial, las comparaciones de código y las pruebas pendientes.
+Las capturas, mapas y recorridos históricos conservan su referencia original.
+
+**Antecedente del 2026-09-19** · Se abrió el
 [corte V1 de aceptación acotada](parity/acceptance-v1.md) solicitado para el
 resumen del README. Fija fixtures, tolerancias, exclusiones y veinte tareas
 atómicas nuevas, además de #582/#583 de Snap. El corte alpha anterior
@@ -61,7 +69,7 @@ se cuenta como evidencia.
 
 ## Estado canónico actual
 
-**Corte V1 vigente: 2026-09-19 · base inspeccionada `84144747`.** La revisión
+**Corte V1 histórico: 2026-09-19 · base inspeccionada `84144747`.** La revisión
 de código, fixtures y GitHub encontró tolerancias visuales universales en las
 57 ventanas, pruebas TCP que pueden retornar sin conexiones y objetivos GS
 que no filtran por cargo. Los criterios y límites se fijan en
@@ -80,7 +88,7 @@ en #568–#571; el corte de producto posterior se confirmó con la
 [Evidencia y alcance de revisión](audits/2026-09-18-direction.md).
 
 El manifiesto [`active-backlog.json`](parity/active-backlog.json) fija la fecha,
-base y lista de tareas **del corte V1**. Su checker comprueba consistencia
+base y lista de tareas **del corte 16.0**. Su checker comprueba consistencia
 local; el estado remoto se contrastó al crear los issues. La base inspeccionada
 es anterior al cambio documental para evitar autorreferencia; no representa
 una certificación completa de ese commit.
@@ -1568,9 +1576,29 @@ incluidos offsets relativos.
 
 <!-- active-parity-backlog:start -->
 
-No hay backlog activo. El corte V1 2026-09-20 cerró los contratos 582–604;
-un nuevo alcance requiere auditoría y un issue atómico antes de volver a
-considerarse trabajo de paridad activo.
+## Paridad con OpenTTD 16.0
+
+| Área | Tarea y prueba de aceptación |
+| --- | --- |
+| Pruebas | [#611 Adaptar la traza de árboles tropicales a 16.0](https://github.com/cavazquez/openttdrs/issues/611) |
+| Mapas | [#612 Generar el terreno áspero en grupos](https://github.com/cavazquez/openttdrs/issues/612) |
+| Vehículos | [#613 Conservar la fiabilidad durante la carga con averías reducidas](https://github.com/cavazquez/openttdrs/issues/613) |
+| Vehículos | [#614 Limitar la fiabilidad al máximo vigente del modelo](https://github.com/cavazquez/openttdrs/issues/614) |
+| Economía | [#615 Aplicar el porcentaje de envejecimiento al pago de carbón](https://github.com/cavazquez/openttdrs/issues/615) |
+| Partidas | [#616 Leer el color del texto de un cartel guardado](https://github.com/cavazquez/openttdrs/issues/616) |
+| Partidas | [#617 Normalizar la etiqueta ferroviaria RAIL al leer partidas](https://github.com/cavazquez/openttdrs/issues/617) |
+| Partidas | [#618 Normalizar la etiqueta vial ROTT al leer partidas](https://github.com/cavazquez/openttdrs/issues/618) |
+| Trenes | [#619 Comprobar el primer paso después de invertir al final de vía](https://github.com/cavazquez/openttdrs/issues/619) |
+| Trenes | [#620 Invertir sin intercambiar posiciones cuando hay motor en la cola](https://github.com/cavazquez/openttdrs/issues/620) |
+| Carretera | [#621 Distinguir el sentido de salida al adelantar en un cruce](https://github.com/cavazquez/openttdrs/issues/621) |
+| Barcos | [#622 Invertir un barco de dos proas sin hacerlo girar](https://github.com/cavazquez/openttdrs/issues/622) |
+| Aviones | [#623 Conservar el alcance 0x1F de un avión NewGRF](https://github.com/cavazquez/openttdrs/issues/623) |
+| Aviones | [#624 Respetar la opción de desactivar el límite de alcance](https://github.com/cavazquez/openttdrs/issues/624) |
+| Puentes | [#625 Controlar la altura al colocar un depósito ferroviario bajo un puente](https://github.com/cavazquez/openttdrs/issues/625) |
+| Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
+| NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
+| Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
+| Partidas | [#629 Distinguir una boya en (0, 0) de un vehículo sin destino al leer el SAV](https://github.com/cavazquez/openttdrs/issues/629) |
 
 <!-- active-parity-backlog:end -->
 
@@ -2811,7 +2839,12 @@ de `JoinNext` al importar SAV.
 
 Fuente de verdad machine-readable: [`openttd-reference.json`](parity/openttd-reference.json).
 
-Todos los flujos de paridad / extractores / lectura de C++ deben usar el **mismo commit**. No clonar `master` ni hacer `pull` a HEAD móvil.
+La validación de entregas, los pagos y las tablas actuales usan el commit
+fijado. Las herramientas instrumentadas de mapas, trazas y ventanas siguen
+usando el [manifiesto histórico de 15.3](parity/openttd-reference-15.3.json).
+El script `scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle`
+prepara esa copia por separado. El instalador de 16.0 se detiene si hay
+cambios locales para conservar cualquier instrumentación previa.
 
 ### Uso
 
@@ -2828,7 +2861,7 @@ El script imprime tag, SHA, URL y licencia. Overrides opcionales (solo depuraci�
 ### Actualizar la referencia (deliberado)
 
 1. Elegí un tag/release o SHA estable de [OpenTTD/OpenTTD](https://github.com/OpenTTD/OpenTTD).
-2. Actualizá `commit`, `tag` y `pinned_at` en `openttd-reference.json`.
+2. Actualizá `commit`, `tag`, `savegame_version` y `pinned_at` en `openttd-reference.json`.
 3. Corré `./scripts/fetch-openttd-reference.sh` y verificá el SHA.
 4. Revisá impacto en docs/parity, extractores Python y citas `archivo:línea`.
 5. Abrí un PR que mencione el SHA anterior → nuevo y el motivo (API upstream, bugfix, release).
@@ -2837,7 +2870,7 @@ No regenerar goldens “de pasada” sin documentar el cambio de referencia.
 
 ### Oráculo / fork auxiliar
 
-`scripts/setup_openttd_oracle_fork.sh` también clona el commit del manifiesto (no HEAD).
+`scripts/setup_openttd_oracle_fork.sh` usa el manifiesto histórico de 15.3 hasta migrar la instrumentación.
 
 ### Licencia
 
@@ -2984,7 +3017,7 @@ Inventario y verificación de reproducibilidad de `*_generated.rs`.
 | Artefacto | Rol |
 |-----------|-----|
 | [`scripts/generated_tables_manifest.json`](../../scripts/generated_tables_manifest.json) | Inventario + pilots + `output_sha256` |
-| [`docs/parity/openttd-reference.json`](parity/openttd-reference.json) | Pin OpenTTD (#109) |
+| [`docs/parity/openttd-reference-15.3.json`](parity/openttd-reference-15.3.json) | Pin OpenTTD (#109) |
 | [`scripts/check_generated_tables.py`](../../scripts/check_generated_tables.py) | Orquestador `--check` |
 
 ### Pilots (verificados en CI)
@@ -3042,7 +3075,7 @@ Hay **dos productores independientes**:
 
 | Rol | Productor | Entrada |
 |-----|-----------|---------|
-| **Oráculo** | OpenTTD C++ (commit pin [#109](parity/openttd-reference.json)) | `.sav` |
+| **Oráculo** | OpenTTD C++ (commit pin [#109](parity/openttd-reference-15.3.json)) | `.sav` |
 | **Candidato** | `parse_sav.py` + `snapshot_dumper` (openttdrs) | `.sav` → `.ottdmap` |
 
 Esquema: [parity/SNAPSHOT_SCHEMA.md](#esquema-snapshot-oráculo).
@@ -3052,10 +3085,9 @@ Esquema: [parity/SNAPSHOT_SCHEMA.md](#esquema-snapshot-oráculo).
 ### 1) Oráculo (OpenTTD real)
 
 ```bash
-./scripts/fetch-openttd-reference.sh
-./patches/openttd-15.3-snapshot-export/integrate.sh
-cmake -B reference/openttd-upstream/build -S reference/openttd-upstream -DOPTION_DEDICATED=ON
-cmake --build reference/openttd-upstream/build -j
+./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle
+cmake -B reference/openttd-15.3-oracle/build -S reference/openttd-15.3-oracle -DOPTION_DEDICATED=ON
+cmake --build reference/openttd-15.3-oracle/build -j
 
 ./scripts/export_openttd_oracle_snapshot.sh \
   crates/openttdrs-core/tests/fixtures/rail_signals_mixed.sav \
@@ -3110,7 +3142,7 @@ finaliza automáticamente tras el número de filas solicitado.
 El golden `train_pbs_golden.json` y la traza
 `train_pbs_tick_golden.json` son regresiones **internas** de openttdrs. Este
 documento define el segundo productor independiente: OpenTTD 15.3, fijado en
-[`parity/openttd-reference.json`](parity/openttd-reference.json).
+[`parity/openttd-reference-15.3.json`](parity/openttd-reference-15.3.json).
 
 ### Contrato JSONL v1
 
@@ -3120,7 +3152,7 @@ activa con:
 ```bash
 OPENTTDRS_PBS_TRACE_OUT=/tmp/openttd-pbs.jsonl \
 OPENTTDRS_PBS_TRACE_TICKS=40 \
-./reference/openttd-upstream/build/openttd -D -g partida.sav
+./reference/openttd-15.3-oracle/build/openttd -D -g partida.sav
 ```
 
 La primera fila es metadata (`producer: "openttd"`). Sigue una muestra
@@ -3178,10 +3210,9 @@ pendientes, articulados, tráfico denso, tranvías o vehículos NewGRF.
 1. Obtener e integrar OpenTTD 15.3:
 
    ```bash
-   ./scripts/fetch-openttd-reference.sh
-   ./patches/openttd-15.3-snapshot-export/integrate.sh
-   cmake -B reference/openttd-upstream/build -S reference/openttd-upstream -DOPTION_DEDICATED=ON
-   cmake --build reference/openttd-upstream/build -j
+   ./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle
+   cmake -B reference/openttd-15.3-oracle/build -S reference/openttd-15.3-oracle -DOPTION_DEDICATED=ON
+   cmake --build reference/openttd-15.3-oracle/build -j
    ```
 
 2. El fixture versionado
@@ -3306,7 +3337,7 @@ con `openttdrs-core`.
 ```bash
 OPENTTDRS_AIRPORT_FTA_TRACE_OUT=/tmp/openttd-airport-fta.jsonl \
 OPENTTDRS_AIRPORT_FTA_TRACE_TICKS=80 \
-./reference/openttd-upstream/build/openttd -D -g partida.sav
+./reference/openttd-15.3-oracle/build/openttd -D -g partida.sav
 ```
 
 Filas: `metadata` → `initial` → N× `tick`. Cada muestra lleva `aircraft[]`
@@ -3351,7 +3382,7 @@ implica paridad de otros perfiles ni cierre de #330/#329. Código publicado en
 
 ```bash
 ./patches/openttd-15.3-snapshot-export/integrate.sh
-cmake --build reference/openttd-upstream/build -j --target openttd
+cmake --build reference/openttd-15.3-oracle/build -j --target openttd
 
 ./scripts/export_openttd_airport_fta_trace.sh \
   crates/openttdrs-core/tests/fixtures/helidepot_fta_cycle_15_3.sav \
@@ -3371,7 +3402,7 @@ Para repetir la ventana extendida sin reemplazar el oráculo versionado de 80
 ticks:
 
 ```bash
-OPENTTD_BIN="$PWD/reference/openttd-upstream/build/openttd" \
+OPENTTD_BIN="$PWD/reference/openttd-15.3-oracle/build/openttd" \
 OPENTTDRS_AIRPORT_FTA_TRACE_TICKS=300 \
 ./scripts/export_openttd_airport_fta_trace.sh \
   crates/openttdrs-core/tests/fixtures/helidepot_fta_cycle_15_3.sav \
@@ -3390,7 +3421,7 @@ Para repetir la ventana más reciente de 1000 ticks sin reemplazar el oráculo
 versionado:
 
 ```bash
-OPENTTD_BIN="$PWD/reference/openttd-upstream/build/openttd" \
+OPENTTD_BIN="$PWD/reference/openttd-15.3-oracle/build/openttd" \
 OPENTTDRS_AIRPORT_FTA_TRACE_TICKS=1000 \
 ./scripts/export_openttd_airport_fta_trace.sh \
   crates/openttdrs-core/tests/fixtures/helidepot_fta_cycle_15_3.sav \

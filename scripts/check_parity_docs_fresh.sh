@@ -66,7 +66,7 @@ require_pat() {
 }
 
 require_pat '^## Estado canónico actual$' docs/PARIDAD.md
-require_pat 'OpenTTD 15\.3, commit' docs/PARIDAD.md
+require_pat '^## Paridad con OpenTTD ' docs/PARIDAD.md
 require_pat '^# Compatibilidad `.sav` OpenTTD ↔ openttdrs$' docs/parity/sav-compatibility.md
 require_pat 'La FTA propia de un layout' docs/parity/newgrf-action0-matrix.md
 require_pat 'Esto no bloquea los callbacks de' docs/parity/newgrf-action0-matrix.md

@@ -1,6 +1,14 @@
 # Compatibilidad `.sav` OpenTTD ↔ openttdrs
 
-Estado vigente de compatibilidad del formato `.sav`. Corte: **2026-09-06**,
+**Referencia de validación desde el 2026-12-19** · OpenTTD 16.0 utiliza
+[la versión 368](https://github.com/OpenTTD/OpenTTD/blob/16.0/src/saveload/saveload.h#L420-L426).
+El escritor de Rust conserva la versión 358. Abrir las seis partidas de la
+matriz y volver a importar las órdenes de un caso sólo cubre esos datos.
+El color de los carteles, el destino cero de los barcos y la orientación de
+las etiquetas de vías y carreteras tienen pruebas pendientes en el [plan de 16.0](../PARIDAD.md#paridad-con-openttd-160).
+Ver el [resultado de la auditoría](../audits/2026-12-19-openttd-16.md).
+
+**Matriz histórica del 2026-09-06** ·
 `main` con base funcional publicada `25d026a7`, posterior al writeback canónico
 de `CITY`,
 CB17 de casas, CB157 de objetos, CB25/26/27 de animación y re-randomización

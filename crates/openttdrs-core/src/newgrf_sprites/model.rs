@@ -1849,7 +1849,7 @@ pub struct Action5Block {
     /// Tipo (`0x0D` = shore, `0x05` = catenary, …).
     pub type_id: u8,
     pub offset: u16,
-    pub num_sprites: u8,
+    pub num_sprites: u16,
     /// Sprites decodificados (puede estar vacío si no hay data section).
     pub sprites: Vec<DecodedSprite>,
     /// Preview del primer sprite (si está disponible).

@@ -87,23 +87,27 @@ enum EditorExitTarget {
 #[derive(Resource, Default)]
 pub(crate) struct EditorDocumentState {
     baseline_revision: u64,
+    modified_directly: bool,
     initialized: bool,
     exit_target: Option<EditorExitTarget>,
 }
 
 impl EditorDocumentState {
-    fn is_dirty(&self) -> bool {
-        self.initialized && crate::network::player_command_revision() != self.baseline_revision
+    fn is_dirty(&self, sim: &SimWorld) -> bool {
+        self.modified_directly
+            || (self.initialized
+                && sim.state.runtime.player_command_revision != self.baseline_revision)
     }
 
-    pub(crate) fn mark_saved(&mut self) {
-        self.baseline_revision = crate::network::player_command_revision();
+    pub(crate) fn mark_saved(&mut self, sim: &SimWorld) {
+        self.baseline_revision = sim.state.runtime.player_command_revision;
+        self.modified_directly = false;
         self.initialized = true;
     }
 
     fn mark_dirty(&mut self) {
         self.initialized = true;
-        self.baseline_revision = crate::network::player_command_revision().wrapping_add(1);
+        self.modified_directly = true;
     }
 }
 
@@ -285,14 +289,14 @@ pub(crate) fn handle_editor_file_routes(
                 }
             }
             UiRoute::EditorExit => {
-                if document.is_dirty() {
+                if document.is_dirty(&sim) {
                     document.exit_target = Some(EditorExitTarget::MainMenu);
                 } else {
                     crate::ui::main_menu::return_to_main_menu(&mut next_screen, &mut suspended);
                 }
             }
             UiRoute::ExitGame => {
-                if document.is_dirty() {
+                if document.is_dirty(&sim) {
                     document.exit_target = Some(EditorExitTarget::Game);
                 } else {
                     exit.write(AppExit::Success);
@@ -644,11 +648,12 @@ fn spawn_exit_confirm_button(
 }
 
 pub(crate) fn initialize_editor_document(
+    sim: Res<SimWorld>,
     editor: Res<EditorSession>,
     mut document: ResMut<EditorDocumentState>,
 ) {
     if editor.active && !document.initialized {
-        document.mark_saved();
+        document.mark_saved(&sim);
     } else if !editor.active {
         *document = EditorDocumentState::default();
     }
@@ -1538,10 +1543,17 @@ mod tests {
     #[test]
     fn dirty_document_requires_confirmation() {
         let mut document = EditorDocumentState::default();
-        document.mark_saved();
-        assert!(!document.is_dirty());
+        let mut sim = SimWorld::default();
+        document.mark_saved(&sim);
+        let mut other = SimWorld::default();
+        other.state.runtime.player_command_revision += 1;
+        assert!(document.is_dirty(&other));
+        assert!(!document.is_dirty(&sim));
         document.mark_dirty();
-        assert!(document.is_dirty());
+        sim.state.runtime.player_command_revision += 1;
+        assert!(document.is_dirty(&sim));
+        document.mark_saved(&sim);
+        assert!(!document.is_dirty(&sim));
     }
 
     #[test]
@@ -1552,7 +1564,7 @@ mod tests {
             .expect("preparar fallo de guardado");
         let mut world = editor_scenario_world(temp.path());
 
-        world.resource_mut::<EditorDocumentState>().mark_saved();
+        world.run_system_once(initialize_editor_document).unwrap();
         let (
             raised_tile,
             town_tile,
@@ -1610,7 +1622,11 @@ mod tests {
                 sim.state.tick,
             )
         };
-        assert!(world.resource::<EditorDocumentState>().is_dirty());
+        assert!(
+            world
+                .resource::<EditorDocumentState>()
+                .is_dirty(world.resource::<SimWorld>())
+        );
 
         world.insert_resource(ScenarioDirectory(blocked_directory.clone()));
         world.resource_mut::<SimHudControls>().json_save_path = blocked_directory
@@ -1623,7 +1639,11 @@ mod tests {
         world.despawn(failed_save);
         assert!(world.resource::<SaveWindowState>().open);
         assert!(!world.resource::<SaveWindowState>().status.is_empty());
-        assert!(world.resource::<EditorDocumentState>().is_dirty());
+        assert!(
+            world
+                .resource::<EditorDocumentState>()
+                .is_dirty(world.resource::<SimWorld>())
+        );
         assert!(world.resource::<EditorSession>().active);
 
         world.insert_resource(ScenarioDirectory(temp.path().to_path_buf()));
@@ -1644,7 +1664,11 @@ mod tests {
                 .starts_with('{')
         );
         assert!(!world.resource::<SaveWindowState>().open);
-        assert!(!world.resource::<EditorDocumentState>().is_dirty());
+        assert!(
+            !world
+                .resource::<EditorDocumentState>()
+                .is_dirty(world.resource::<SimWorld>())
+        );
 
         let (
             expected_dimensions,

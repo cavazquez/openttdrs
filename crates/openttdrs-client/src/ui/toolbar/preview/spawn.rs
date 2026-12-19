@@ -167,6 +167,7 @@ pub(crate) fn spawn_preview_plan(
                     climate: sim.state.climate,
                     newgrf_stack: &sim.state.newgrf_stack,
                     road_sprites: &mut preview_newgrf.road_sprites,
+                    tramway_newgrf: &sim.state.runtime.tramway_action5_newgrf_sprites,
                     catenary_newgrf: &sim.state.runtime.catenary_newgrf_sprites,
                     catenary_sprites: &mut preview_newgrf.catenary_sprites,
                     foundation_newgrf: &sim.state.runtime.foundation_newgrf_sprites,

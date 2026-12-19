@@ -141,6 +141,9 @@ impl PendingLinkGraphJob {
 /// Los demás campos se reconstruyen/limpian después de cargar un save.
 #[derive(Debug, Clone)]
 pub struct SimulationRuntime {
+    /// Comandos locales aceptados en esta partida. El editor compara el
+    /// valor con su última escritura, sin mezclar otras sesiones del proceso.
+    pub player_command_revision: u64,
     /// Strings genéricos Action4 del stack activo (no se persisten).
     pub newgrf_string_catalog: crate::newgrf_text::NewGrfStringCatalog,
     /// `VehicleID -> slot` y topología de consists, reconstruidos una vez por tick.
@@ -393,6 +396,7 @@ impl SimulationRuntime {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            player_command_revision: 0,
             newgrf_string_catalog: crate::newgrf_text::NewGrfStringCatalog::default(),
             fleet_index: crate::fleet_index::FleetIndex::default(),
             terminal_spatial_index: crate::fleet_index::TerminalSpatialIndex::default(),

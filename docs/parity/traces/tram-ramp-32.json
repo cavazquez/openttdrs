@@ -1,0 +1,405 @@
+{
+  "base": "f0b68bb1a14529fcbed3cc964cbdbfcfbfb10ca50392572d0352260e817d689a",
+  "blitter": "32bpp-optimized",
+  "native": "fac6e1e352249d675e972d5153542d8b2e28205f0a84be05d9e04f4b88e9dcc6",
+  "client": "7512463f4f8d949b8f42b0ec21136d36994dbaaea2f0114d6a75e5ed2dccabac",
+  "rows": [
+    {
+      "level": 0,
+      "bounds": [
+        244,
+        76,
+        419,
+        195
+      ],
+      "expected": 2464,
+      "actual": 2464,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "c96f529fd5cc86a08e578cc2daac15d576329f4d6158db92b0f603fabb1f65b6",
+      "wire_sha256": "9649157a536075c7780655a105f613f5d6b9b6ba3e732682b66e1ccbdd8cb29a",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    },
+    {
+      "level": 1,
+      "bounds": [
+        282,
+        158,
+        369,
+        217
+      ],
+      "expected": 616,
+      "actual": 616,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "94af46d40009d221079955012121323b4a1851a67c5e9bf1ac2c1f34111383b2",
+      "wire_sha256": "7e8c28db00fbc0db66c44706ae448568104b5d2e8702c41a17dca5731794bfb7",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    },
+    {
+      "level": 2,
+      "bounds": [
+        301,
+        199,
+        344,
+        228
+      ],
+      "expected": 154,
+      "actual": 154,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "765c52969c47fdf4f5ec9827c95131168356c94a9af21b15cdaea145b0f4b032",
+      "wire_sha256": "7e638865d0afc88b4f434a8e6fa2323f22205d3038c4b12e195692c010212711",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    },
+    {
+      "level": 3,
+      "bounds": [
+        311,
+        220,
+        332,
+        234
+      ],
+      "expected": 67,
+      "actual": 67,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "a834d612645ffb70c57529cca6768e0107314d14c81773a50e14c6cc6f51e4af",
+      "wire_sha256": "60b6f2bbfd64bca54cbf1fc7ba3a687ded5ca1f22c1403959be62fe03e5811d7",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    },
+    {
+      "level": 4,
+      "bounds": [
+        317,
+        230,
+        326,
+        236
+      ],
+      "expected": 24,
+      "actual": 24,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "255e4c2d662ab4a8e04c4df732db87463eb88b4e20b7fbedfb3857a57265fe4d",
+      "wire_sha256": "6acfc76f415717bde520c5bdb1062201aad5c29a179714f96aa73c3dd2d1c29f",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    },
+    {
+      "level": 5,
+      "bounds": [
+        318,
+        235,
+        323,
+        238
+      ],
+      "expected": 10,
+      "actual": 10,
+      "missing": 0,
+      "extra": 0,
+      "wrong": 0,
+      "mask_sha256": "f01c53fdd55ce94061178c9e861225f41fd0cb60e18a7137d4a11f0942d15cff",
+      "wire_sha256": "d6f0e9c40200107aa45b731cc00d26dda465562ffb6a364bea8b3f70e4bcf7cd",
+      "layers": {
+        "on": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ],
+          [
+            6086,
+            1
+          ],
+          [
+            6090,
+            null
+          ]
+        ],
+        "off": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ],
+          [
+            6003,
+            1
+          ]
+        ],
+        "road": [
+          [
+            3981,
+            null
+          ],
+          [
+            2530,
+            null
+          ]
+        ]
+      },
+      "road_leaks": 0,
+      "layers_match": true
+    }
+  ],
+  "passed": true
+}

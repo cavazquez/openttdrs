@@ -19,6 +19,24 @@ use super::remap::apply_remap_map_visuals;
 use super::tile_spawn::setup;
 use super::viewport::sync_map_tile_spawn_viewport;
 
+/// Keep the same map entities across the native Out2x/Out4x cutoff.
+pub(super) fn sync_roadside_visibility(
+    camera: Query<&Projection, With<crate::render::PrimaryGameCamera>>,
+    mut details: Query<&mut Visibility, With<crate::render::tiles::RoadsideDetail>>,
+) {
+    let Ok(Projection::Orthographic(projection)) = camera.single() else {
+        return;
+    };
+    let wanted = if super::remap::full_detail_enabled_at_zoom(true, projection.scale) {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut visibility in &mut details {
+        visibility.set_if_neq(wanted);
+    }
+}
+
 const LABEL_LOD_ZOOM: f32 = 4.0;
 /// OpenTTD usa `FS_SMALL` desde Out4x. La fuente Bevy es la misma familia,
 /// por lo que este factor reproduce su altura sin rasterizar otra textura.
@@ -618,6 +636,7 @@ impl Plugin for WorldRenderPlugin {
                     sync_map_tile_spawn_viewport,
                     super::remap::sync_company_colored_sprites,
                     apply_remap_map_visuals,
+                    sync_roadside_visibility,
                     sort_viewport_sortable_parents,
                     sync_viewport_sortable_children,
                     sync_native_map_sprite_position,

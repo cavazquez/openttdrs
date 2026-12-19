@@ -133,7 +133,7 @@ del primer bloque incluyen la traza de árboles, el suelo áspero, la fiabilidad
 el pago de carbón, el alcance de aviones y los campos de los SAV.
 
 Las [inversiones y el reloj](../PARIDAD.md#inversión-de-trenes-y-reloj-de-simulación-en-160)
-se verificaron frente a 16.0. Queda la catenaria de tranvía en rampas de puente (#626).
+se verificaron frente a 16.0. La [catenaria de tranvía en rampa](../PARIDAD.md#catenaria-de-tranvía-en-rampa-de-puente) se cotejó en los seis zooms (#626).
 
 Las pruebas de adelantamiento, barcos, despeje de depósitos, estaciones de la
 ciudad y creación de carpetas se detallan en el
@@ -145,7 +145,7 @@ mientras se prepara la medición de tiempos.
 
 1. Usar la calibración de F1 de la partida pequeña (#631) para medir tirones con la flota completa (#632).
 2. Repetir la pausa (#646), la apertura de la lista de trenes (#644) y el guardado en marcha (#647) en Kale.
-3. Comprobar arrastre, flechas y zoom (#634–#636), seguimiento del tren (#637–#638) y movimiento de ventanas (#645).
+3. Usar las [pruebas de cámara](jugabilidad-16.md#cámara-sobre-terreno-en-pausa) (#634–#636) para comprobar el seguimiento del tren (#637–#638) y el movimiento de ventanas (#645).
 4. Construir y cancelar vías (#639–#641), seleccionar un tren y asignar una estación (#642–#643).
 
 Los contratos V1 #582–#604 quedan cerrados con su evidencia histórica.

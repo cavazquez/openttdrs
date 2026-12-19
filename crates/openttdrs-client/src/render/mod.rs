@@ -111,7 +111,7 @@ pub(crate) use train_smoke::TrainSmokePlugin;
 pub(crate) use action5_newgrf::NewGrfAction5SpriteCache;
 pub(crate) use catenary_newgrf::{
     CatenarySpriteAnchor, NewGrfCatenarySpriteCache, catenary_sprite_anchor,
-    catenary_sprite_center, catenary_sprite_horizontal_crop,
+    catenary_sprite_center, catenary_sprite_horizontal_crop, tramway_bridge_sprite,
 };
 pub(crate) use house_newgrf::NewGrfHouseSpriteCache;
 pub(crate) use industry_newgrf::NewGrfIndustrySpriteCache;

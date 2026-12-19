@@ -76,6 +76,7 @@ pub(crate) struct RightPointerGesture {
     dragged: bool,
     distance: f32,
     pending_delta: Vec2,
+    previous_cursor: Option<Vec2>,
     pub(crate) right_click: bool,
     pub(crate) pan_delta: Vec2,
 }
@@ -98,17 +99,27 @@ pub(crate) fn update_right_pointer_gesture(
         return;
     }
     let over_ui = capture.active();
+    let cursor = windows.single().ok().and_then(Window::cursor_position);
     if mouse.just_pressed(MouseButton::Right) {
         *gesture = RightPointerGesture {
             owned: !over_ui,
+            previous_cursor: cursor,
             ..default()
         };
     }
     if !gesture.owned {
         return;
     }
-    gesture.distance += motion.delta.length();
-    gesture.pending_delta += motion.delta;
+    // El cursor de la ventana está en píxeles lógicos. El delta crudo del
+    // dispositivo puede tener aceleración, otra escala o movimientos previos.
+    let delta = cursor
+        .zip(gesture.previous_cursor)
+        .map(|(now, before)| now - before)
+        .filter(|delta| *delta != Vec2::ZERO)
+        .unwrap_or(motion.delta);
+    gesture.previous_cursor = cursor;
+    gesture.distance += delta.length();
+    gesture.pending_delta += delta;
     // Screen motion, independent of zoom; total travel also catches a drag
     // that returns to its origin before the player releases the button.
     if gesture.distance >= 4.0 {
@@ -197,8 +208,11 @@ pub(super) mod tests {
             world
                 .resource_mut::<ButtonInput<MouseButton>>()
                 .press(MouseButton::Right);
-            gesture_frame(&mut world, Vec2::new(20.0, 0.0));
-            assert!(world.get::<Transform>(camera).unwrap().translation.x < 0.0);
+            gesture_frame(&mut world, Vec2::new(160.0, 0.0));
+            assert_eq!(
+                world.get::<Transform>(camera).unwrap().translation.x,
+                -160.0 * scale
+            );
             world
                 .resource_mut::<ButtonInput<MouseButton>>()
                 .release(MouseButton::Right);
@@ -209,6 +223,26 @@ pub(super) mod tests {
                 orientation
             );
         }
+    }
+
+    #[test]
+    fn right_drag_uses_the_visible_cursor_distance_over_device_motion() {
+        let (mut world, camera) = gesture_world(2.0);
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        gesture_frame(&mut world, Vec2::ZERO);
+        let mut window = world.query::<&mut Window>().single_mut(&mut world).unwrap();
+        window.set_cursor_position(Some(Vec2::new(560.0, 300.0)));
+        gesture_frame(&mut world, Vec2::new(320.0, 0.0));
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Right);
+        gesture_frame(&mut world, Vec2::ZERO);
+        assert_eq!(
+            world.get::<Transform>(camera).unwrap().translation.x,
+            -320.0
+        );
     }
 
     #[test]

@@ -32,6 +32,18 @@ pub(super) fn full_detail_enabled_at_zoom(preference: bool, ortho_scale: f32) ->
     preference && ortho_scale.is_finite() && ortho_scale <= 2.0
 }
 
+pub(super) fn road_detail_trace_active() -> bool {
+    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TRACE.get_or_init(|| {
+        std::env::var_os("OPENTTDRS_MAP_SHOT").is_some()
+            || std::env::var_os("OPENTTDRS_WORLD_DRAW_OUT").is_some()
+    })
+}
+
+pub(super) fn spawn_roadside_details(preference: bool, scale: f32) -> bool {
+    preference && (!road_detail_trace_active() || full_detail_enabled_at_zoom(preference, scale))
+}
+
 /// Materializa chunks en un orden canónico, nunca en el orden aleatorio de un
 /// `HashSet`.
 ///
@@ -166,7 +178,7 @@ pub(crate) fn apply_remap_map_visuals(
         && !loaded_chunks.is_empty();
 
     let show_pbs = prefs.show_pbs_reservations;
-    let show_road_detail = full_detail_enabled_at_zoom(prefs.full_detail, ortho_scale);
+    let show_road_detail = spawn_roadside_details(prefs.full_detail, ortho_scale);
     let show_rail_detail = prefs.full_detail;
     let show_town_labels = prefs.show_town_labels;
     let show_station_labels = prefs.show_station_labels;

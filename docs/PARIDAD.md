@@ -1580,9 +1580,7 @@ incluidos offsets relativos.
 
 ## Paridad con OpenTTD 16.0
 
-| Área | Tarea y prueba de aceptación |
-| --- | --- |
-| Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
+Las comprobaciones de esta versión se detallan en el registro técnico de cada bloque.
 
 ### Jugabilidad y fluidez
 
@@ -1593,9 +1591,6 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 | Área | Tarea y prueba de aceptación |
 | --- | --- |
 | Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
-| Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
-| Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
-| Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
 | Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
 | Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
 | Construcción | [#639 Hacer que la vista previa del autorraíl siga al cursor](https://github.com/cavazquez/openttdrs/issues/639) |
@@ -1735,6 +1730,54 @@ percentil 95 fue de 13,63 ms. La pausa con toda la flota sigue en #646.
 | Área | Criterio verificado |
 | --- | --- |
 | Medición | [#631 Medir de la pulsación F1 al primer cuadro que indica pausa](https://github.com/cavazquez/openttdrs/issues/631) |
+
+### Catenaria de tranvía en rampa de puente
+
+En la partida derivada del tren de tres unidades, la cabecera vial en
+(31, 34) tiene carretera y tranvía, altura 1 y dirección SW. OpenGFX 8.0
+reemplaza los sprites de respaldo mediante Action5 con longitud y posición
+extendidas. La traza del port exige el suelo, la rampa, el overlay, el cable
+trasero y el delantero en ese orden. El último inicia un grupo separado.
+La sustitución de la rampa por una capa con profundidad independiente ocultaba
+un píxel de poste en el primer nivel alejado.
+
+Se aisló la capa en ambos programas apagando sólo el cable de la rampa. Una
+tercera captura usa una partida sin tranvía. La prueba exige coincidencia de
+cada píxel visible, su posición y color, y de los recortes junto a la calzada.
+También exige que la traza del control vial carezca de los dos cables y del
+overlay. Las diferencias fuera de la capa no se usan como prueba de paridad.
+
+| Modo | Píxeles de cable desde 4× hasta 0,125× | Faltantes | Sobrantes | Otro color |
+| --- | --- | --- | --- | --- |
+| [8bpp-simple](parity/traces/tram-ramp-8.json) | 2464, 616, 154, 64, 17, 1 | 0 | 0 | 0 |
+| [32bpp-optimized](parity/traces/tram-ramp-32.json) | 2464, 616, 154, 67, 24, 10 | 0 | 0 | 0 |
+
+Para reproducir, aplicar `patches/openttd-16.0-tram/ramp.patch` con
+`git apply --unidiff-zero` a 16.0 y compilar OpenTTD con SDL y OpenGFX 8.0.
+Ejecutar para cada modo con Xvfb, Pillow y NumPy.
+
+```sh
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_tram_ramp_16.py --native /ruta/a/openttd --client target/release/openttdrs-client --blitter 8bpp-simple --out /tmp/rampa8
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_tram_ramp_16.py --native /ruta/a/openttd --client target/release/openttdrs-client --blitter 32bpp-optimized --out /tmp/rampa32
+```
+
+El centro directo y el muestreo de ambos modos pertenecen a la captura
+diagnóstica. La prueba se limita a esa rampa del juego base. No cubre todas
+las orientaciones ni las combinaciones de dos redes eléctricas personalizadas.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
+
+### Arrastre, flechas y zoom sobre el terreno en 16.0
+
+Las [series de cámara](parity/jugabilidad-16.md#cámara-sobre-terreno-en-pausa) registran entradas reales y respuesta visible en los seis zooms. El arrastre conserva sus 160 px y las 100 idas y vueltas sobre la ladera coinciden al píxel. Al soltar la flecha, el error del recorrido residual queda dentro de un píxel en las veinte pruebas.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
+| Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
+| Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
 
 ### Registro técnico de los padres retirados
 

@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Extrae el bloque vanilla de tranvías del GRF ``openttd``.
 
-Los sprites de tranvía no pertenecen a ``ogfx1_base`` ni a
-``ogfxe_extra``: OpenTTD los publica mediante Action5 ``0x0B`` desde el GRF
-base ``openttd``.  El proyecto sólo necesita el recorte 8bpp para el atlas,
-pero hasta ahora ``descargar_graficos.sh`` copiaba los sprites de carretera
-cuando no encontraba esos IDs.  Eso hacía que el overlay del tranvía y la
-catenaria vial fueran visualmente imposibles de distinguir del asfalto.
+El GRF ``openttd`` proporciona el bloque de respaldo Action5 ``0x0B``.
+OpenGFX 8.0 reemplaza parte del bloque en ``ogfxe_extra``. Las rampas cargan
+esas sustituciones en ejecución junto con los anclajes correspondientes.
 
 El extractor admite tramtracks.nfo o la salida histórica de grfcodec y conserva los offsets
 en una tabla Rust generada.  Busca primero el checkout de referencia que usan

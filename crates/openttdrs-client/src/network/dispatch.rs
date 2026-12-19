@@ -1,7 +1,6 @@
 //! Enruta comandos del jugador según el rol de red (handle global instalado por el plugin).
 
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use openttdrs_core::Command;
 use openttdrs_core::prelude::*;
@@ -30,12 +29,6 @@ static DISPATCH: RwLock<DispatchState> = RwLock::new(DispatchState {
     server: None,
     client: None,
 });
-static PLAYER_COMMAND_REVISION: AtomicU64 = AtomicU64::new(0);
-
-#[must_use]
-pub fn player_command_revision() -> u64 {
-    PLAYER_COMMAND_REVISION.load(Ordering::Relaxed)
-}
 
 /// Client-only dispatch proposes commands; it does not confirm construction.
 pub fn player_commands_are_proposals() -> bool {
@@ -76,7 +69,8 @@ pub fn apply_player_command(state: &mut GameState, cmd: &Command) -> Result<(), 
     let Ok(guard) = DISPATCH.read() else {
         let result = apply_command(state, cmd);
         if result.is_ok() {
-            PLAYER_COMMAND_REVISION.fetch_add(1, Ordering::Relaxed);
+            state.runtime.player_command_revision =
+                state.runtime.player_command_revision.wrapping_add(1);
         }
         return result;
     };
@@ -117,7 +111,8 @@ pub fn apply_player_command(state: &mut GameState, cmd: &Command) -> Result<(), 
         }
     };
     if result.is_ok() {
-        PLAYER_COMMAND_REVISION.fetch_add(1, Ordering::Relaxed);
+        state.runtime.player_command_revision =
+            state.runtime.player_command_revision.wrapping_add(1);
     }
     result
 }

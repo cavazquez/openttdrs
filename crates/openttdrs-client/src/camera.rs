@@ -18,8 +18,6 @@ use crate::ui::{
 
 mod vehicle_follow;
 
-/// Paneo con botón derecho: factor × `OrthographicProjection::scale` × delta en píxeles.
-const PAN_RMB_SCALE: f32 = 1.35;
 /// Zoom con teclado (+/-): fracción de `scale` por segundo al mantener pulsado.
 const ZOOM_KEY_RATE: f32 = 3.5;
 /// Zoom con rueda: multiplicador por unidad de `scroll.delta.y`.
@@ -169,56 +167,15 @@ fn openttd_slope_pixel_z(map: &Map, x: i32, y: i32) -> i32 {
         + i32::from(partial_pixel_z(sub_x as f32, sub_y as f32, tileh))
 }
 
-/// Aplica el mismo clamp de mapa que OpenTTD antes de una captura focalizada.
-///
-/// OpenTTD centra primero el viewport normal y sólo después construye el
-/// screenshot con el zoom solicitado. Cuando ambos tamaños difieren, vuelve a
-/// validar el centro del viewport normal; en los bordes eso desplaza la región
-/// capturada. `capture_scale` es la escala ortográfica de openttdrs (`2` =
-/// `Out2x`).
-#[must_use]
-pub(crate) fn map_shot_camera_target(
+fn inverse_terrain_point(
     map: &Map,
-    coord: TileCoord,
-    window_width: f32,
-    window_height: f32,
-    capture_scale: f32,
+    shifted_center: IVec2,
     map_height_limit: u8,
     freeform_edges: bool,
-) -> MapShotCameraTarget {
-    let direct_target = tile_camera_world_pos(map, coord);
-    if !capture_scale.is_finite() || capture_scale <= 0.0 {
-        return MapShotCameraTarget {
-            position: direct_target,
-            clamped: false,
-        };
-    }
-
-    let width = window_width.round().max(1.0) as i32;
-    let height = window_height.round().max(1.0) as i32;
-    let capture_zoom_factor = (capture_scale * OPENTTD_ZOOM_BASE as f32).round().max(1.0) as i32;
-    let main_virtual_width = width * OPENTTD_ZOOM_BASE;
-    let main_virtual_height = height * OPENTTD_ZOOM_BASE;
-    let capture_virtual_width = width * capture_zoom_factor;
-    let capture_virtual_height = height * capture_zoom_factor;
-    let center_delta = IVec2::new(
-        (main_virtual_width - capture_virtual_width) / 2,
-        (main_virtual_height - capture_virtual_height) / 2,
-    );
-
-    // `iso` es `RemapCoords(16 * tx, 16 * ty) / 4` con Y invertido por Bevy.
-    let requested_center = IVec2::new(
-        (direct_target.x * OPENTTD_ZOOM_BASE as f32).round() as i32,
-        (-direct_target.y * OPENTTD_ZOOM_BASE as f32).round() as i32,
-    );
-    let shifted_center = requested_center + center_delta;
-
+) -> Option<(IVec2, bool)> {
     let (map_width, map_height) = map.dimensions();
     if map_width == 0 || map_height == 0 {
-        return MapShotCameraTarget {
-            position: direct_target,
-            clamped: false,
-        };
+        return None;
     }
     let min_coord = if freeform_edges { OPENTTD_TILE_SIZE } else { 0 };
     let max_x = map_width
@@ -268,6 +225,81 @@ pub(crate) fn map_shot_camera_target(
     point.y = point.y.clamp(min_coord, max_y);
     clamped |= point != old_point;
 
+    Some((point, clamped))
+}
+
+/// GetTileZoomCenterWindow first chooses a point in the old viewport,
+/// then ScrollWindowTo projects that terrain point back to screen space.
+fn zoom_terrain_center(sim: &SimWorld, center: Vec2) -> Vec2 {
+    let state = &sim.state;
+    let virtual_point = (center * Vec2::new(4.0, -4.0)).round().as_ivec2();
+    let Some((point, _)) = inverse_terrain_point(
+        &state.map,
+        virtual_point,
+        state.construction.effective_map_height_limit(),
+        state.construction.freeform_edges,
+    ) else {
+        return center;
+    };
+    let z = openttd_slope_pixel_z(&state.map, point.x, point.y);
+    Vec2::new(
+        ((point.y - point.x) * 2) as f32,
+        (z - point.y - point.x) as f32,
+    )
+}
+
+/// Aplica el mismo clamp de mapa que OpenTTD antes de una captura focalizada.
+///
+/// OpenTTD centra primero el viewport normal y sólo después construye el
+/// screenshot con el zoom solicitado. Cuando ambos tamaños difieren, vuelve a
+/// validar el centro del viewport normal; en los bordes eso desplaza la región
+/// capturada. `capture_scale` es la escala ortográfica de openttdrs (`2` =
+/// `Out2x`).
+#[must_use]
+pub(crate) fn map_shot_camera_target(
+    map: &Map,
+    coord: TileCoord,
+    window_width: f32,
+    window_height: f32,
+    capture_scale: f32,
+    map_height_limit: u8,
+    freeform_edges: bool,
+) -> MapShotCameraTarget {
+    let direct_target = tile_camera_world_pos(map, coord);
+    if !capture_scale.is_finite() || capture_scale <= 0.0 {
+        return MapShotCameraTarget {
+            position: direct_target,
+            clamped: false,
+        };
+    }
+
+    let width = window_width.round().max(1.0) as i32;
+    let height = window_height.round().max(1.0) as i32;
+    let capture_zoom_factor = (capture_scale * OPENTTD_ZOOM_BASE as f32).round().max(1.0) as i32;
+    let main_virtual_width = width * OPENTTD_ZOOM_BASE;
+    let main_virtual_height = height * OPENTTD_ZOOM_BASE;
+    let capture_virtual_width = width * capture_zoom_factor;
+    let capture_virtual_height = height * capture_zoom_factor;
+    let center_delta = IVec2::new(
+        (main_virtual_width - capture_virtual_width) / 2,
+        (main_virtual_height - capture_virtual_height) / 2,
+    );
+
+    // `iso` es `RemapCoords(16 * tx, 16 * ty) / 4` con Y invertido por Bevy.
+    let requested_center = IVec2::new(
+        (direct_target.x * OPENTTD_ZOOM_BASE as f32).round() as i32,
+        (-direct_target.y * OPENTTD_ZOOM_BASE as f32).round() as i32,
+    );
+    let shifted_center = requested_center + center_delta;
+
+    let Some((point, clamped)) =
+        inverse_terrain_point(map, shifted_center, map_height_limit, freeform_edges)
+    else {
+        return MapShotCameraTarget {
+            position: direct_target,
+            clamped: false,
+        };
+    };
     let clamped_center = if clamped {
         let final_z = openttd_slope_pixel_z(map, point.x, point.y);
         IVec2::new(
@@ -433,6 +465,50 @@ fn apply_camera_focus_request(
     }
 }
 
+/// HandleKeyScrolling añade un destino cada 30 ms. ClampSmoothScroll
+/// consume ese desplazamiento en cuartos de píxel de mundo.
+#[derive(Default)]
+pub(crate) struct ArrowScroll {
+    elapsed: std::time::Duration,
+    pending: Vec2,
+}
+
+impl ArrowScroll {
+    fn advance(
+        &mut self,
+        keys: &ButtonInput<KeyCode>,
+        dt: std::time::Duration,
+        scale: f32,
+    ) -> Vec2 {
+        let interval = std::time::Duration::from_millis(30);
+        self.elapsed = self.elapsed.saturating_add(dt);
+        if self.elapsed >= interval {
+            self.elapsed = std::time::Duration::from_nanos(
+                (self.elapsed.as_nanos() % interval.as_nanos()) as u64,
+            );
+            let axis =
+                |a, b| f32::from(u8::from(keys.pressed(a))) - f32::from(u8::from(keys.pressed(b)));
+            let x = axis(KeyCode::ArrowRight, KeyCode::ArrowLeft);
+            let y = axis(KeyCode::ArrowUp, KeyCode::ArrowDown);
+            let stride = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+                100.0
+            } else {
+                20.0
+            };
+            self.pending += Vec2::new(x, if x == 0.0 { y } else { y * 0.5 }) * scale * stride * 4.0;
+        }
+        let major = self.pending.abs().max_element();
+        if major == 0.0 {
+            return Vec2::ZERO;
+        }
+        let elapsed_ms = dt.as_millis() as f64;
+        let remain = (f64::from(major) * 0.75_f64.powf(elapsed_ms / 30.0)).trunc() as f32;
+        let delta = (self.pending * (major - remain).max(1.0) / major).trunc();
+        self.pending -= delta;
+        delta * 0.25
+    }
+}
+
 /// Mueve la cámara con WASD (con inercia), arrastre con botón derecho y rueda del ratón.
 #[allow(clippy::too_many_arguments)] // firma dictada por el sistema ECS de Bevy
 pub fn move_camera(
@@ -452,6 +528,7 @@ pub fn move_camera(
         (With<PrimaryGameCamera>, Without<MapPreviewCamera>),
     >,
     mut vel: ResMut<CameraVelocity>,
+    mut arrows: Local<ArrowScroll>,
 ) {
     let Ok((mut transform, mut projection)) = cam_q.single_mut() else {
         return;
@@ -487,12 +564,19 @@ pub fn move_camera(
         |gesture| gesture.pan_delta,
     );
     if !pointer_captured && pan_delta != Vec2::ZERO {
-        let s = proj.scale * PAN_RMB_SCALE;
+        let s = proj.scale;
         transform.translation.x -= pan_delta.x * s;
         transform.translation.y += pan_delta.y * s;
         vel.0 = Vec2::ZERO;
     }
 
+    if keyboard_captured || pan_delta != Vec2::ZERO {
+        arrows.pending = Vec2::ZERO;
+    } else {
+        let step = arrows.advance(&kbd, time.delta(), proj.scale);
+        transform.translation.x += step.x;
+        transform.translation.y += step.y;
+    }
     if keyboard_captured {
         // Al enfocar texto o abrir un modal, la velocidad acumulada no debe
         // seguir desplazando el mapa detrás de la UI.
@@ -500,17 +584,17 @@ pub fn move_camera(
     } else {
         // WASD: acumular dirección deseada
         let mut dir = Vec2::ZERO;
-        if kbd.pressed(KeyCode::KeyW) || kbd.pressed(KeyCode::ArrowUp) {
+        if kbd.pressed(KeyCode::KeyW) {
             dir.y += 1.0;
         }
         let save_combo = kbd.pressed(KeyCode::ControlLeft) || kbd.pressed(KeyCode::ControlRight);
-        if (kbd.pressed(KeyCode::KeyS) && !save_combo) || kbd.pressed(KeyCode::ArrowDown) {
+        if kbd.pressed(KeyCode::KeyS) && !save_combo {
             dir.y -= 1.0;
         }
-        if kbd.pressed(KeyCode::KeyA) || kbd.pressed(KeyCode::ArrowLeft) {
+        if kbd.pressed(KeyCode::KeyA) {
             dir.x -= 1.0;
         }
-        if kbd.pressed(KeyCode::KeyD) || kbd.pressed(KeyCode::ArrowRight) {
+        if kbd.pressed(KeyCode::KeyD) {
             dir.x += 1.0;
         }
 
@@ -578,24 +662,32 @@ pub fn move_camera(
                 large_cull,
             )
         } else {
-            // Una rueda/touchpad puede acumular más de una unidad en un frame.
-            // Cada unidad avanza un nivel, con un límite defensivo de seis
-            // pasos (la cantidad total de niveles OpenTTD).
-            let steps = scroll.delta.y.abs().ceil().clamp(1.0, 6.0) as usize;
-            (0..steps).fold(old_scale, |next, _| {
-                zoom_step_scale(
-                    next,
-                    scroll.delta.y > 0.0,
-                    zoom_mode,
-                    window.width(),
-                    window.height(),
-                    large_cull,
-                )
-            })
+            // MainWindow::OnMouseWheel usa el signo del desplazamiento
+            // acumulado. En X11 una muesca puede emitir dos eventos.
+            zoom_step_scale(
+                old_scale,
+                scroll.delta.y > 0.0,
+                zoom_mode,
+                window.width(),
+                window.height(),
+                large_cull,
+            )
         };
         proj.scale = new_scale;
 
-        let new_cam_pos = world_pos - cursor_offset_world * new_scale;
+        let new_cam_pos = if zoom_mode == ZoomMode::Fixed && new_scale != old_scale {
+            arrows.pending = Vec2::ZERO;
+            let offset = if new_scale < old_scale {
+                (cursor_pos * 0.5).floor() + (window_size * 0.25).floor() - window_size * 0.5
+            } else {
+                -cursor_offset
+            };
+            let center =
+                transform.translation.truncate() + offset * Vec2::new(old_scale, -old_scale);
+            zoom_terrain_center(&sim, center)
+        } else {
+            world_pos - cursor_offset_world * new_scale
+        };
         transform.translation.x = new_cam_pos.x;
         transform.translation.y = new_cam_pos.y;
     } else {
@@ -690,6 +782,27 @@ mod tests {
         app.world_mut().insert_resource(real);
         app.world_mut().insert_resource(virtual_time);
         app.world_mut().insert_resource(game_time);
+    }
+
+    #[test]
+    fn arrows_follow_the_native_scroll_target_and_settle_on_release() {
+        let mut state = ArrowScroll::default();
+        let mut keys = ButtonInput::default();
+        let mut moved = Vec2::ZERO;
+        let frame = Duration::from_nanos(33_333_333);
+        keys.press(KeyCode::ArrowRight);
+        for _ in 0..15 {
+            moved += state.advance(&keys, frame, 1.0);
+        }
+        assert_eq!(moved, Vec2::new(247.25, 0.0));
+        keys.release(KeyCode::ArrowRight);
+        for _ in 0..15 {
+            moved += state.advance(&keys, frame, 1.0);
+        }
+        assert_eq!(moved, Vec2::new(300.0, 0.0));
+        assert_eq!(state.advance(&keys, frame, 1.0), Vec2::ZERO);
+        keys.press(KeyCode::KeyD);
+        assert_eq!(state.advance(&keys, frame, 1.0), Vec2::ZERO);
     }
 
     #[test]

@@ -3,7 +3,8 @@
 **Estado al 19 de diciembre de 2026** · Plan de pruebas. Las
 [tareas activas](../PARIDAD.md#jugabilidad-y-fluidez) tienen criterios
 individuales. Los márgenes de tiempo y posición son propuestas iniciales
-para contrastar con la variación del propio OpenTTD. Queda pendiente medirlos.
+para contrastar con la variación del propio OpenTTD. Los apartados siguientes
+detallan las series ya medidas.
 
 La prueba que mejor representa la consulta del jugador es desplazar el mapa
 por una estación de Kale con todos los vehículos en marcha. Aunque el promedio
@@ -53,6 +54,14 @@ Un cuadro puede modificar varios rectángulos o ninguno. Estos datos no miden
 el barrido del monitor. Las series se tomaron antes de pasar la espera del
 instrumento al bucle de eventos de la ventana para la medición de F1.
 
+Una [segunda medición](traces/clock-16-build-load.json) con la espera en el
+bucle de eventos coincidió con compilaciones en el equipo. En sus
+[doce series](traces/clock-16-build-load-raw.json.xz), el reloj mantuvo la
+secuencia y el mayor desvío fue de 0,09 %. El objetivo adicional de dibujo
+falló. En 60 s el port dibujó 1.795, 1.798 y 1.800 cuadros a 30 Hz y 3.073,
+3.561 y 3.222 a 60 Hz. El reloj de simulación y la regularidad de los
+cuadros deben evaluarse por separado.
+
 Para reproducir, aplicar `patches/openttd-16.0-clock/clock.patch` con
 `git apply --unidiff-zero` a una copia de 16.0 y compilar el original con
 SDL y el cliente con el perfil ci. Usar OpenGFX en ambos.
@@ -95,6 +104,50 @@ instaladas, ejecutar en una pantalla virtual dedicada.
 
 ```sh
 xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_pause.py --native /ruta/a/openttd --client target/release/openttdrs-client --out /tmp/pausa.json
+```
+
+## Cámara sobre terreno en pausa
+
+El [comparador](../../scripts/compare_camera_16.py) genera un SAV temporal a
+partir de la misma partida de dos vagones en ambos motores. Verifica la
+huella del SAV antes de centrar la vista en (160, −964). La marca está en
+la ladera de (27, 33), doce píxeles sobre el nivel del mar. Los tiempos
+corresponden al primer cambio visible en un recorte central de 180 × 144,
+muestreado desde X11. Las posiciones salen de proyectar la marca sobre la
+vista de cada motor, con sus propios redondeos. El script exige un único
+cambio de vista por muesca o arrastre y comprueba la posición tras soltar.
+Distribuye el inicio de los gestos en diez momentos del ciclo de pantalla
+para evitar que cada repetición caiga en el mismo momento del refresco.
+
+- [Arrastre](traces/camera-drag-16.json.xz) (#634). Los 120 arrastres de
+  cada motor desplazaron la marca exactamente 160 px. La cámara se mantuvo
+  quieta durante los 120 ms siguientes a soltar el botón. Entre los seis
+  zooms el p95 estuvo entre 31,92 y 32,61 ms en OpenTTD y entre 46,73 y
+  54,05 ms en el port. El mayor incremento por nivel fue de 21,62 ms.
+- [Flecha derecha](traces/camera-arrow-16.json.xz) (#635). La pulsación
+  de 500 ms se inicia 7 ms después de la actualización para que el corte
+  quede entre cuadros. En las 20 repeticiones por motor el recorrido total
+  fue 300 px. Tras soltar, las medianas fueron 52,75 px y 492,50 ms en
+  OpenTTD y 53 px y 492,71 ms en el port. El error individual no superó
+  1 px. La latencia inicial mediana, p95 y máxima fue 27,31 / 27,71 /
+  27,79 ms frente a 36,58 / 37,50 / 37,94 ms. WASD conserva su inercia.
+- [Zoom](traces/camera-zoom-16.json.xz) (#636). En los cinco pares de
+  niveles, 20 idas y vueltas por par y por motor, coincidieron todas las
+  posiciones de la marca. El port reproyecta el punto sobre el terreno
+  y conserva las entidades al cruzar de Out2x a Out4x. En ese cruce el
+  p95 pasó de 33,53 a 52,31 ms entre motores y al volver de 32,28 a
+  53,29 ms. Esta última diferencia fue la mayor de las diez direcciones.
+
+Los archivos comprimidos contienen los eventos, tiempos monotónicos,
+vistas, identificadores de las entradas y huellas de los binarios. Ambos
+corrieron a 640 × 480 con objetivo de 30 Hz en Xvfb y llvmpipe. La primera
+entrada de cada serie ya muestra que un gesto puede verse un cuadro más
+tarde en el port. Se midió la misma configuración de reloj que para F1.
+
+```sh
+for gesto in drag arrow zoom; do
+    xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_camera_16.py "$gesto" --native /ruta/a/openttd --client target/release/openttdrs-client --out "/tmp/$gesto.json"
+done
 ```
 
 ## Cómo preparar una comparación

@@ -127,10 +127,21 @@ const ROTSG_CATENARY_BACK: u8 = 5;
 const ROTSG_BRIDGE: u8 = 6;
 /// Desplazamientos de los sprites de catenaria de puente vanilla.
 ///
-/// Los grupos custom empiezan en la vista 23 y reutilizan esta misma tabla
-/// para que la selección de pendientes coincida con `GetBridgeRoadCatenary`.
+/// Los grupos personalizados usan 23 + dirección, sin esta tabla.
 const BRIDGE_ROAD_CATENARY_BACK_OFFSETS: [usize; 6] = [95, 96, 99, 102, 100, 101];
 const BRIDGE_ROAD_CATENARY_FRONT_OFFSETS: [usize; 6] = [97, 98, 103, 106, 104, 105];
+
+// Isolate only one span or ramp during a diagnostic map shot. Adjacent
+// wires and all the rest of the map keep their original draw order.
+fn hide_bridge_wire_for_capture(coord: openttdrs_core::prelude::TileCoord) -> bool {
+    static HIDDEN: std::sync::OnceLock<Option<(i32, i32)>> = std::sync::OnceLock::new();
+    *HIDDEN.get_or_init(|| {
+        std::env::var_os("OPENTTDRS_MAP_SHOT")?;
+        let raw = std::env::var("OPENTTDRS_MAP_SHOT_HIDE_BRIDGE_WIRE").ok()?;
+        let (x, y) = raw.split_once(',')?;
+        Some((x.parse().ok()?, y.parse().ok()?))
+    }) == Some((coord.x, coord.y))
+}
 
 /// Cajas que `DrawBridgeRoadBits` entrega al sorter para las dos mitades de
 /// una catenaria vial. El sprite se dibuja en el mismo origen para ambos
@@ -3307,6 +3318,7 @@ pub(crate) fn spawn_bridge_deck(
         &[],
         &[],
         &[],
+        &[],
     );
 }
 
@@ -3337,6 +3349,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
     stations: &[Station],
     road_stop_catalog: &[RoadStopSpecDef],
     bridge_spec_catalog: &[openttdrs_core::BridgeSpecDef],
+    tramway_newgrf: &[Option<openttdrs_core::DecodedSprite>],
 ) {
     use crate::sprites::{TransparencyOption, is_hidden, is_transparent};
     let ids = bridge_deck_sprite_ids(span.bridge_type, span.piece);
@@ -3660,9 +3673,20 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             bridges_transparent,
         )
     };
+    // Keep the rear surface and its road/tram children in the same depth
+    // interval. Replacing only the parent with a band proxy puts the road
+    // over the pole. A child reaching beyond that interval can still be
+    // promoted and clipped independently by the viewport sorter.
+    if on_ramp
+        && !span.rail
+        && let Some(parent) = rear_parent
+    {
+        commands
+            .entity(parent)
+            .remove::<ViewportSortableSegmentedSource>();
+    }
     let transport_source = bridge_transport_source(map, ctx.coord, dims, on_ramp);
     let mut custom_bridge_surface = false;
-    let mut custom_tram_overlay = false;
     let mut custom_front_catenary = None;
     let mut vanilla_front_catenary: Option<(Sprite, CatenarySpriteAnchor, u32, usize)> = None;
     let mut vanilla_front_catenary_id: Option<(u32, usize)> = None;
@@ -3749,7 +3773,8 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
                 BRIDGE_REAR_ROAD_OVERLAY_CHILD_ORDINAL,
             );
         }
-        if (source_tile.m3 & 0x0F) != 0
+        let mut custom_tram_overlay = false;
+        if openttdrs_core::tile_has_tram_track(&source_tile)
             && let Some(def) = tram_def.filter(|def| def.has_newgrf_specific_group(ROTSG_OVERLAY))
             && let Some((sprite, view)) = specific_sprite_for_tile(
                 def,
@@ -3788,6 +3813,104 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             custom_tram_overlay = true;
         }
 
+        // Third slot of the rear group. A span reads the road types from
+        // the south ramp, even when the tile under it is water.
+        let overlay_offset = BRIDGE_ROAD_OVERLAY_OFFSETS[bridge_road_offset];
+        let sprite_id =
+            SPR_TRAMWAY_OVERLAY_BASE.saturating_add(u32::try_from(overlay_offset).unwrap_or(0));
+        if !custom_tram_overlay
+            && openttdrs_core::tile_has_tram_track(&source_tile)
+            && let Some((sprite, position)) = catenary_sprites
+                .as_deref_mut()
+                .zip(images.as_deref_mut())
+                .and_then(|(cache, images)| {
+                    crate::render::tramway_bridge_sprite(
+                        sprite_id,
+                        bridge_transport_sprite_color(on_ramp, bridge_transparent),
+                        climate,
+                        tramway_newgrf,
+                        cache,
+                        images,
+                    )
+                })
+                .map(|(sprite, anchor)| {
+                    (
+                        sprite,
+                        catenary_sprite_center(
+                            ctx.tx_i32(),
+                            ctx.ty_i32(),
+                            surface_z,
+                            RAIL_ON_BRIDGE_LAYER_FRAC,
+                            0.0,
+                            0.0,
+                            0.0,
+                            anchor,
+                        ),
+                    )
+                })
+                .or_else(|| {
+                    let mut sprite = assets.tram_flat.get(overlay_offset)?.sprite();
+                    sprite.color = bridge_transport_sprite_color(on_ramp, bridge_transparent);
+                    Some((
+                        sprite,
+                        tile_pos_half(
+                            ctx.tx_i32(),
+                            ctx.ty_i32(),
+                            surface_z,
+                            RAIL_ON_BRIDGE_LAYER_FRAC,
+                            TILE_HALF_H,
+                        ),
+                    ))
+                })
+        {
+            let (bounds, _) = bridge_road_catenary_trace_geometry(bridge_road_offset, false);
+            WorldDrawTrace::record_sprite_with_geometry(
+                "bridge-tram-overlay",
+                "combined",
+                sprite_id,
+                false,
+                (0, 0, 0),
+                (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
+                Some(bounds),
+            );
+            if let Some(parent) = rear_parent {
+                spawn_bridge_segmented_child(
+                    commands,
+                    ctx,
+                    dims.0,
+                    parent,
+                    sprite,
+                    position,
+                    sprite_id,
+                    BridgeTracePlacement {
+                        world_xy_delta: (0, 0),
+                        world_z_delta: (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
+                        offset: (0, 0, 0),
+                        bounds,
+                    },
+                    BRIDGE_REAR_TRAM_OVERLAY_CHILD_ORDINAL,
+                );
+            } else {
+                spawn_bridge_standalone_sortable(
+                    commands,
+                    ctx,
+                    dims.0,
+                    sprite,
+                    position,
+                    sprite_id,
+                    surface_z,
+                    RAIL_ON_BRIDGE_LAYER_FRAC,
+                    BridgeTracePlacement {
+                        world_xy_delta: (0, 0),
+                        world_z_delta: (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
+                        offset: (0, 0, 0),
+                        bounds,
+                    },
+                    BRIDGE_REAR_TRAM_OVERLAY_CHILD_ORDINAL,
+                );
+            }
+        }
+
         // `DrawBridgeRoadBits` coloca la catenaria trasera en el primer
         // `SpriteCombine` y la delantera en uno nuevo. Resolver ambos grupos
         // aquí conserva esa separación: la trasera es child de la baranda
@@ -3809,6 +3932,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             .filter(|def| def.has_catenary());
         let catenary_def = road_catenary_def.or(tram_catenary_def);
         if !catenary_hidden()
+            && !hide_bridge_wire_for_capture(ctx.coord)
             && let Some(def) = catenary_def
         {
             let offset = bridge_road_offset.min(BRIDGE_ROAD_CATENARY_BACK_OFFSETS.len() - 1);
@@ -3820,7 +3944,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
                         def,
                         map,
                         ROTSG_CATENARY_BACK,
-                        23 + BRIDGE_ROAD_CATENARY_BACK_OFFSETS[offset],
+                        23 + offset,
                         source_coord,
                         source_tile,
                         climate,
@@ -3842,11 +3966,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
                         &view,
                         surface_z,
                         DECK_LAYER_FRAC + 0.002,
-                        bridge_specific_sort_sprite_id(
-                            def,
-                            ROTSG_CATENARY_BACK,
-                            23 + BRIDGE_ROAD_CATENARY_BACK_OFFSETS[offset],
-                        ),
+                        bridge_specific_sort_sprite_id(def, ROTSG_CATENARY_BACK, 23 + offset),
                         bridge_road_back_trace_placement(ctx, surface_z, offset),
                         BRIDGE_REAR_CATENARY_CHILD_ORDINAL,
                     );
@@ -3856,7 +3976,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
                         def,
                         map,
                         ROTSG_CATENARY_FRONT,
-                        23 + BRIDGE_ROAD_CATENARY_FRONT_OFFSETS[offset],
+                        23 + offset,
                         source_coord,
                         source_tile,
                         climate,
@@ -3874,16 +3994,26 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             } else {
                 let (back_id, front_id) = bridge_road_catenary_sprite_ids(offset);
                 let tint = catenary_sprite_color();
-                if let Some((sprite, anchor)) = catenary_sprite_colored(
-                    assets,
-                    back_id,
-                    tint,
-                    catenary_newgrf,
-                    catenary_sprites.as_deref_mut(),
-                    images.as_deref_mut(),
-                )
-                .zip(catenary_sprite_anchor(back_id, catenary_newgrf))
-                {
+                let mut resolve = |id| {
+                    catenary_sprites
+                        .as_deref_mut()
+                        .zip(images.as_deref_mut())
+                        .and_then(|(cache, images)| {
+                            crate::render::tramway_bridge_sprite(
+                                id,
+                                tint,
+                                climate,
+                                tramway_newgrf,
+                                cache,
+                                images,
+                            )
+                        })
+                        .or_else(|| {
+                            catenary_sprite_colored(assets, id, tint, &[], None, None)
+                                .zip(catenary_sprite_anchor(id, &[]))
+                        })
+                };
+                if let Some((sprite, anchor)) = resolve(back_id) {
                     let (bounds, offset) = bridge_road_catenary_trace_geometry(offset, false);
                     let z_delta =
                         (i32::from(surface_z) - i32::from(ctx.info.base_z)) * TILE_HEIGHT_WORLD;
@@ -3957,16 +4087,8 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
                         Some(bridge_road_catenary_trace_geometry(offset, false).0),
                     );
                 }
-                vanilla_front_catenary = catenary_sprite_colored(
-                    assets,
-                    front_id,
-                    tint,
-                    catenary_newgrf,
-                    catenary_sprites.as_deref_mut(),
-                    images.as_deref_mut(),
-                )
-                .zip(catenary_sprite_anchor(front_id, catenary_newgrf))
-                .map(|(sprite, anchor)| (sprite, anchor, front_id, offset));
+                vanilla_front_catenary =
+                    resolve(front_id).map(|(sprite, anchor)| (sprite, anchor, front_id, offset));
                 vanilla_front_catenary_id = Some((front_id, offset));
             }
         }
@@ -4059,79 +4181,6 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             bridges_transparent,
         );
     }
-    // `DrawBridgeRoadBits` recibe los tipos y bits desde la rampa sur. En un
-    // vano la tesela actual suele ser agua y `m3` vale cero, por lo que leer
-    // sólo `ctx.tile` hacía desaparecer el overlay de tranvía del puente.
-    // Además, el índice de este overlay es el offset propio de bridge bits
-    // (0, 1, 11..14), no la tabla de cruces de carretera normal.
-    if !span.rail
-        && !custom_tram_overlay
-        && let Some((_, transport_tile)) = transport_source
-    {
-        let offset = bridge_road_sprite_offset(span, transport_tile, on_ramp, foundation_tileh);
-        let overlay_offset = BRIDGE_ROAD_OVERLAY_OFFSETS[offset.min(5)];
-        if let Some(tram) = assets.tram_flat.get(overlay_offset)
-            && transport_tile.m3 & 0x0F != 0
-        {
-            let position = tile_pos_half(
-                ctx.tx_i32(),
-                ctx.ty_i32(),
-                surface_z,
-                RAIL_ON_BRIDGE_LAYER_FRAC,
-                TILE_HALF_H,
-            );
-            let sprite_id =
-                SPR_TRAMWAY_OVERLAY_BASE.saturating_add(u32::try_from(overlay_offset).unwrap_or(0));
-            let bounds = TraceSpriteBounds::new(0, 0, 0, 16, 16, 0);
-            WorldDrawTrace::record_sprite_with_geometry(
-                "bridge-tram-overlay",
-                "combined",
-                sprite_id,
-                false,
-                (0, 0, 0),
-                (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
-                Some(bounds),
-            );
-            let mut sprite = tram.sprite();
-            sprite.color = bridge_transport_sprite_color(on_ramp, bridge_transparent);
-            if let Some(parent) = rear_parent {
-                spawn_bridge_segmented_child(
-                    commands,
-                    ctx,
-                    dims.0,
-                    parent,
-                    sprite,
-                    position,
-                    sprite_id,
-                    BridgeTracePlacement {
-                        world_xy_delta: (0, 0),
-                        world_z_delta: (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
-                        offset: (0, 0, 0),
-                        bounds,
-                    },
-                    BRIDGE_REAR_TRAM_OVERLAY_CHILD_ORDINAL,
-                );
-            } else {
-                spawn_bridge_standalone_sortable(
-                    commands,
-                    ctx,
-                    dims.0,
-                    sprite,
-                    position,
-                    sprite_id,
-                    surface_z,
-                    RAIL_ON_BRIDGE_LAYER_FRAC,
-                    BridgeTracePlacement {
-                        world_xy_delta: (0, 0),
-                        world_z_delta: (i32::from(surface_z) - i32::from(ctx.info.base_z)) * 8,
-                        offset: (0, 0, 0),
-                        bounds,
-                    },
-                    BRIDGE_REAR_TRAM_OVERLAY_CHILD_ORDINAL,
-                );
-            }
-        }
-    }
     if span.electric {
         if on_ramp {
             spawn_bridge_ramp_catenary(
@@ -4201,7 +4250,7 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
         let z_delta = (i32::from(surface_z) - i32::from(ctx.info.base_z)) * TILE_HEIGHT_WORLD;
         WorldDrawTrace::record_sprite_with_palette_and_world_geometry(
             "bridge-road-catenary-front",
-            "combined",
+            "sortable",
             *sprite_id,
             0,
             false,

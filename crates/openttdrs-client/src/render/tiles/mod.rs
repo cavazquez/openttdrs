@@ -50,7 +50,9 @@ pub(crate) use objects::{
 pub(crate) use objects::{
     spawn_transport_object_tile, spawn_transport_object_tile_with_road_types,
 };
-pub(crate) use transport::{catenary_local_z_delta, spawn_rail_tile, spawn_road_tile};
+pub(crate) use transport::{
+    RoadsideDetail, catenary_local_z_delta, spawn_rail_tile, spawn_road_tile,
+};
 #[cfg(test)]
 pub(crate) use water::push_water_tile;
 pub(crate) use water::{

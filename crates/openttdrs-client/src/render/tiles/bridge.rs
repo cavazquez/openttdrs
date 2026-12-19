@@ -84,6 +84,7 @@ pub(crate) fn spawn_bridge_middle_with_road_types(
         &[],
         &[],
         &[],
+        &[],
     );
 }
 
@@ -109,6 +110,7 @@ pub(crate) fn spawn_bridge_middle_with_road_types_and_stations(
     stations: &[openttdrs_core::Station],
     road_stop_catalog: &[openttdrs_core::RoadStopSpecDef],
     bridge_spec_catalog: &[openttdrs_core::BridgeSpecDef],
+    tramway_newgrf: &[Option<openttdrs_core::DecodedSprite>],
 ) {
     let Some(tile) = ctx.tile else {
         return;
@@ -141,6 +143,7 @@ pub(crate) fn spawn_bridge_middle_with_road_types_and_stations(
         stations,
         road_stop_catalog,
         bridge_spec_catalog,
+        tramway_newgrf,
     );
 }
 

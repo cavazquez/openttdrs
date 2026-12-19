@@ -111,7 +111,7 @@ pub(crate) fn catenary_sprite_center(
     )
 }
 
-/// Slot local `0..35` → textura RGBA.
+/// Slots de vía 0..35 y de tranvía 128..246 → textura RGBA.
 #[derive(Resource, Default)]
 pub(crate) struct NewGrfCatenarySpriteCache {
     handles: HashMap<u8, Handle<Image>>,
@@ -166,6 +166,84 @@ pub(crate) fn catenary_sprite_colored(
         .map(|img: &AtlasSprite| img.sprite_colored(tint))
 }
 
+/// UnScaleByZoom rounds both the dimensions and offsets *up*. Padding
+/// prevents the last row/column of an odd-sized wire from falling outside
+/// the final sample. Matches the 8bpp-simple oracle used by map shots.
+fn tramway_capture_sprite(
+    sprite: &DecodedSprite,
+    factor: u16,
+    optimized: bool,
+) -> Option<DecodedSprite> {
+    let width = sprite.width.checked_next_multiple_of(factor)?;
+    let height = sprite.height.checked_next_multiple_of(factor)?;
+    let zoom = i16::try_from(factor).ok()?;
+    let align = |x: i16| x.checked_add((-x.rem_euclid(zoom)).rem_euclid(zoom));
+    let w = usize::from(width);
+    let mut rgba = vec![0; w * usize::from(height) * 4];
+    let src_w = usize::from(sprite.width);
+    let step = usize::from(factor);
+    for y in (0..usize::from(sprite.height)).step_by(step) {
+        for x in (0..src_w).step_by(step) {
+            // ResizeSpriteOut prefers the rightmost opaque pixel along
+            // the first scanline. The simple blitter reads the first pixel.
+            let end = if optimized {
+                (x + step).min(src_w)
+            } else {
+                x + 1
+            };
+            let source = (x..end)
+                .rev()
+                .find(|at| sprite.rgba[(y * src_w + at) * 4 + 3] != 0);
+            if let Some(at) = source {
+                let offset = (y * src_w + at) * 4;
+                let dest = (y * w + x) * 4;
+                rgba[dest..dest + 4].copy_from_slice(&sprite.rgba[offset..offset + 4]);
+            }
+        }
+    }
+    Some(DecodedSprite {
+        width,
+        height,
+        x_offs: align(sprite.x_offs)?,
+        y_offs: align(sprite.y_offs)?,
+        rgba,
+        mask: Vec::new(),
+    })
+}
+
+/// El identificador global del tranvía no pertenece al bloque ferroviario.
+/// El ancla y la imagen deben proceder siempre del mismo sprite.
+pub(crate) fn tramway_bridge_sprite(
+    sprite_id: u32,
+    tint: Color,
+    climate: openttdrs_core::Climate,
+    overrides: &[Option<DecodedSprite>],
+    cache: &mut NewGrfCatenarySpriteCache,
+    images: &mut Assets<Image>,
+) -> Option<(Sprite, CatenarySpriteAnchor)> {
+    let slot = sprite_id.checked_sub(crate::sprites::TRAMWAY_SPRITE_BASE)?;
+    let key = u8::try_from(slot).ok()?.checked_add(128)?;
+    let index = usize::try_from(slot).ok()?;
+    let decoded = overrides.get(index).and_then(Option::as_ref).or_else(|| {
+        openttdrs_core::newgrf_actions::apply::action5::base_tramway_sprite(climate, index)
+    })?;
+    let capture =
+        crate::sprites::company_palette::native_zoom_factor_for_capture_env().and_then(|factor| {
+            tramway_capture_sprite(
+                decoded,
+                u16::try_from(factor).ok()?,
+                crate::config::env_flag("OPENTTDRS_MAP_SHOT_OPTIMIZED_BLITTER"),
+            )
+        });
+    let decoded = capture.as_ref().unwrap_or(decoded);
+    let sprite = Sprite {
+        image: cache.handle_for(key, decoded, images),
+        color: tint,
+        ..default()
+    };
+    Some((sprite, CatenarySpriteAnchor::from_decoded(decoded)))
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
@@ -208,6 +286,28 @@ mod tests {
         let mut cache = NewGrfCatenarySpriteCache::default();
         let handle = cache.handle_for(0, spr, &mut images);
         assert!(images.get(&handle).is_some());
+    }
+
+    #[test]
+    fn tramway_zoom_keeps_last_pixel_and_aligns_negative_offsets() {
+        let sprite = DecodedSprite {
+            width: 3,
+            height: 1,
+            x_offs: -3,
+            y_offs: -1,
+            rgba: vec![0, 0, 0, 0, 1, 2, 3, 255, 4, 5, 6, 255],
+            mask: Vec::new(),
+        };
+        let raw = tramway_capture_sprite(&sprite, 2, false).expect("simple");
+        assert_eq!(
+            (raw.width, raw.height, raw.x_offs, raw.y_offs),
+            (4, 2, -2, 0)
+        );
+        assert_eq!(&raw.rgba[..4], &[0; 4]);
+        assert_eq!(&raw.rgba[8..12], &[4, 5, 6, 255]);
+        let opt = tramway_capture_sprite(&sprite, 2, true).expect("optimized");
+        assert_eq!(&opt.rgba[..4], &[1, 2, 3, 255]);
+        assert_eq!(&opt.rgba[8..12], &[4, 5, 6, 255]);
     }
 
     #[test]

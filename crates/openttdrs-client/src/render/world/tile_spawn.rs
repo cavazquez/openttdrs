@@ -950,7 +950,7 @@ pub(crate) fn setup(
         .map(|p| p.show_competitor_labels)
         .unwrap_or(true);
     let full_detail = prefs.as_ref().map(|p| p.full_detail).unwrap_or(true);
-    let show_road_detail = super::remap::full_detail_enabled_at_zoom(full_detail, cam_scale);
+    let show_road_detail = super::remap::spawn_roadside_details(full_detail, cam_scale);
     let show_rail_detail = full_detail;
     let label_index = MapLabelSpatialIndex::from_state(&sim.state);
     let mut road_sprites = crate::render::NewGrfRoadSpriteCache::default();

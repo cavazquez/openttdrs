@@ -252,6 +252,7 @@ mod tests {
                 query.iter(world).collect()
             };
             assert_eq!(vehicle_before.len(), 1);
+            let mut original = None;
             for scale in [4.0, 2.0, 0.5, 4.0, 8.0, 2.0, 0.25] {
                 {
                     let mut query =
@@ -268,21 +269,30 @@ mod tests {
                 world
                     .run_system_once(remap::apply_remap_map_visuals)
                     .expect("zoom refresh");
-                let ids: Vec<_> = {
-                    let mut query = world.query::<&crate::render::ViewportSortableParent>();
-                    query
-                        .iter(world)
-                        .filter_map(|parent| {
-                            matches!(parent.sprite_id, 1406 | 1407 | 4626)
-                                .then_some(parent.sprite_id)
-                        })
-                        .collect()
-                };
-                assert_eq!(
-                    ids.len(),
-                    if scale <= 2.0 { 6 } else { 0 },
-                    "size={size}, scale={scale}: native roadside detail must follow zoom"
+                world
+                    .run_system_once(plugin::sync_roadside_visibility)
+                    .expect("detail visibility");
+                let mut details = world.query_filtered::<(
+                    Entity,
+                    &Visibility,
+                    &crate::render::ViewportSortableParent,
+                ), With<crate::render::tiles::RoadsideDetail>>(
                 );
+                let snapshot: HashSet<_> = details.iter(world).map(|(id, _, _)| id).collect();
+                assert_eq!(snapshot.len(), 6);
+                assert_eq!(
+                    &snapshot,
+                    original.get_or_insert_with(|| snapshot.clone()),
+                    "retained entities"
+                );
+                for (_, visibility, parent) in details.iter(world) {
+                    assert!(matches!(parent.sprite_id, 1406 | 1407 | 4626));
+                    assert_eq!(
+                        *visibility != Visibility::Hidden,
+                        scale <= 2.0,
+                        "size={size}, scale={scale}"
+                    );
+                }
                 let vehicle_after: HashSet<Entity> = {
                     let mut query = world.query_filtered::<Entity, With<VehicleSprite>>();
                     query.iter(world).collect()

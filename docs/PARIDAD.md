@@ -1591,9 +1591,6 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 | Área | Tarea y prueba de aceptación |
 | --- | --- |
 | Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
-| Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
-| Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
-| Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
 | Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
 | Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
 | Construcción | [#639 Hacer que la vista previa del autorraíl siga al cursor](https://github.com/cavazquez/openttdrs/issues/639) |
@@ -1771,6 +1768,16 @@ las orientaciones ni las combinaciones de dos redes eléctricas personalizadas.
 | Área | Criterio verificado |
 | --- | --- |
 | Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
+
+### Arrastre, flechas y zoom sobre el terreno en 16.0
+
+Las [series de cámara](parity/jugabilidad-16.md#cámara-sobre-terreno-en-pausa) registran entradas reales y respuesta visible en los seis zooms. El arrastre conserva sus 160 px y las 100 idas y vueltas sobre la ladera coinciden al píxel. Al soltar la flecha, el error del recorrido residual queda dentro de un píxel en las veinte pruebas.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
+| Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
+| Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
 
 ### Registro técnico de los padres retirados
 

@@ -880,6 +880,10 @@ const ROADSIDE_DETAIL_SLOT_STEP: f32 = 0.02;
 /// de fundación y el bloque 32..= para las piezas de puente posteriores.
 const ROADSIDE_DETAIL_PARENT_ORDINAL: u8 = 16;
 
+/// Faroles y árboles que DrawRoadBits oculta a partir de Out4x.
+#[derive(Component)]
+pub(crate) struct RoadsideDetail;
+
 /// `DrawRoadDetail` pasa `PALETTE_TO_TRANSPARENT` al sorter cuando la
 /// categoría correspondiente está transparente. La composición de Bevy usa
 /// la misma máscara de destino que los demás sprites directos del mapa; el
@@ -1922,6 +1926,7 @@ pub(crate) fn spawn_road_tile(
             let source_depth = viewport_source_depth(pos3.z, ctx.tx, mw);
             pos3.z = source_depth;
             commands.spawn((
+                RoadsideDetail,
                 MapVisualLayer,
                 ctx.map_tile_chunk(),
                 assets.road_streetlights[lamp].sprite_colored(detail_color),
@@ -1982,6 +1987,7 @@ pub(crate) fn spawn_road_tile(
             let source_depth = viewport_source_depth(pos3.z, ctx.tx, mw);
             pos3.z = source_depth;
             commands.spawn((
+                RoadsideDetail,
                 MapVisualLayer,
                 ctx.map_tile_chunk(),
                 assets.roadside_tree.sprite_colored(detail_color),

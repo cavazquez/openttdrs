@@ -94,10 +94,12 @@ pub(crate) fn sync_map_tile_spawn_viewport(
         .unwrap_or(viewport.last_ortho_scale);
     let overview_stride = overview_stride_for_viewport(ortho_scale, needed);
     let scale_changed = (ortho_scale - viewport.last_ortho_scale).abs() > f32::EPSILON;
-    // Faroles y árboles de banquina sólo existen hasta Out2x. Un chunk
-    // completo aún depende de esa representación, aunque siga visible.
-    let road_detail_changed = super::remap::full_detail_enabled_at_zoom(true, ortho_scale)
-        != super::remap::full_detail_enabled_at_zoom(true, viewport.last_ortho_scale);
+    // Map shots also compare the raw draw stream. Keep it free of
+    // hidden layers. During play only the roadside sprites change visibility.
+    let trace = super::remap::road_detail_trace_active();
+    let road_detail_changed = trace
+        && super::remap::full_detail_enabled_at_zoom(true, ortho_scale)
+            != super::remap::full_detail_enabled_at_zoom(true, viewport.last_ortho_scale);
     let representation_changed =
         overview_stride != viewport.last_overview_stride || road_detail_changed;
     if scale_changed || !viewport.bounds.contains(needed) {

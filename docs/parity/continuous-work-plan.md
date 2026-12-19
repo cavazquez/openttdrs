@@ -133,8 +133,11 @@ del primer bloque incluyen la traza de árboles, el suelo áspero, la fiabilidad
 el pago de carbón, el alcance de aviones y los campos de los SAV.
 
 1. Verificar las dos inversiones ferroviarias (#619–#620).
-2. Comparar el adelantamiento y el giro de barcos (#621–#622).
-3. Validar altura y dibujo de puentes (#625–#626), ciudades (#627) y guardado (#628).
+2. Verificar la catenaria de tranvía en las rampas de puente (#626).
+
+Las pruebas de adelantamiento, barcos, despeje de depósitos, estaciones de la
+ciudad y creación de carpetas se detallan en el
+[registro de transporte y guardado](../PARIDAD.md#transporte-y-ventana-de-partidas-en-160).
 
 En [jugabilidad](jugabilidad-16.md), el orden propuesto prioriza las partidas
 con muchos vehículos. Los casos de cámara y selección pueden probarse en pausa

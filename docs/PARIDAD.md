@@ -1584,12 +1584,7 @@ incluidos offsets relativos.
 | --- | --- |
 | Trenes | [#619 Comprobar el primer paso después de invertir al final de vía](https://github.com/cavazquez/openttdrs/issues/619) |
 | Trenes | [#620 Invertir sin intercambiar posiciones cuando hay motor en la cola](https://github.com/cavazquez/openttdrs/issues/620) |
-| Carretera | [#621 Distinguir el sentido de salida al adelantar en un cruce](https://github.com/cavazquez/openttdrs/issues/621) |
-| Barcos | [#622 Invertir un barco de dos proas sin hacerlo girar](https://github.com/cavazquez/openttdrs/issues/622) |
-| Puentes | [#625 Controlar la altura al colocar un depósito ferroviario bajo un puente](https://github.com/cavazquez/openttdrs/issues/625) |
 | Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
-| NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
-| Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
 
 ### Jugabilidad y fluidez
 
@@ -1662,6 +1657,40 @@ Los siguientes controles usan la [referencia fijada](parity/openttd-reference.js
 | Aviones | [#623 Conservar el alcance 0x1F de un avión NewGRF](https://github.com/cavazquez/openttdrs/issues/623) |
 | Aviones | [#624 Respetar la opción de desactivar el límite de alcance](https://github.com/cavazquez/openttdrs/issues/624) |
 | Partidas | [#629 Distinguir una boya en (0, 0) de un vehículo sin destino al leer el SAV](https://github.com/cavazquez/openttdrs/issues/629) |
+
+### Transporte y ventana de partidas en 16.0
+
+Los casos de transporte se regeneran con `python3 scripts/transport_16_oracle.py`.
+Compila los fragmentos del [código fijado](parity/openttd-reference.json) en
+escenarios controlados. Los datos de entrada se limitan a estas geometrías.
+
+- #621. Dos camiones a 40 y 30 con máximos de 100 y 90 sobre el eje X. En
+  ocho configuraciones coinciden el bit de adelanto y los controles de cruce,
+  sentido contrario y continuidad. Se mira la salida del cruce incluso cuando
+  el cruce ocupa la segunda casilla examinada.
+- #622. En un canal recto, el barco con el bit 5 pasa de rumbo 5 a 1 con
+  rotación 1 y proa secundaria, conservando el sprite 5. El barco convencional
+  empieza con rotación 5 y gira. La prueba comprueba el retorno y la bandera
+  de la proa en una partida guardada.
+- #625. Al construir el depósito se exigen tres niveles sobre la esquina más
+  alta. Con dos niveles se conservan saldo, entrada y puente. El caso aceptado
+  también conserva el vano sobre el depósito.
+- #627. Con los radios predeterminados de 16.0 para paradas de autobús, dos
+  estaciones alcanzan casas de la ciudad y una queda fuera. El resultado no
+  depende de que hayan tenido servicio. Otra casilla de la misma estación puede
+  ampliar la cobertura. La variable propia de la parada conserva el tipo vial.
+- #628. `create_and_reopen_kale_directory_from_save_window_preserves_existing_sav`
+  pulsa los controles de la ventana, crea y abre Kale, guarda y vuelve a cargar
+  viaje.sav. Comprueba que repetir la creación deja el archivo idéntico y que
+  la ventana rechaza nombres vacíos y rutas con separadores.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Carretera | [#621 Distinguir el sentido de salida al adelantar en un cruce](https://github.com/cavazquez/openttdrs/issues/621) |
+| Barcos | [#622 Invertir un barco de dos proas sin hacerlo girar](https://github.com/cavazquez/openttdrs/issues/622) |
+| Puentes | [#625 Controlar la altura al colocar un depósito ferroviario bajo un puente](https://github.com/cavazquez/openttdrs/issues/625) |
+| NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
+| Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
 
 ### Registro técnico de los padres retirados
 

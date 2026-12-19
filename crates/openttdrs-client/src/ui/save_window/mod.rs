@@ -29,6 +29,7 @@ pub(crate) enum SaveWindowMode {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SaveFileKind {
+    Directory,
     Json,
     Sav,
 }
@@ -47,6 +48,8 @@ pub(crate) struct SaveWindowState {
     pub(crate) open: bool,
     pub(crate) mode: SaveWindowMode,
     pub(crate) entries: Vec<SaveEntry>,
+    pub(crate) directory: PathBuf,
+    pub(crate) root: PathBuf,
     pub(crate) selected: Option<usize>,
     pub(crate) page: usize,
     pub(crate) filename: String,
@@ -61,9 +64,62 @@ impl SaveWindowState {
         self.selected = None;
         self.page = 0;
         self.status = String::new();
-        self.entries = list_save_entries(save_dir);
+        if self.root.as_os_str().is_empty() || !save_dir.starts_with(&self.root) {
+            self.root = save_dir.to_owned();
+        }
+        self.directory = save_dir.to_owned();
+        self.refresh();
         if mode == SaveWindowMode::Save {
             self.filename = default_save_name();
+        }
+    }
+
+    fn refresh(&mut self) {
+        self.entries = if self.directory == self.root {
+            list_save_entries(&self.directory)
+        } else {
+            let mut entries = scan_save_dir(&self.directory);
+            if let Some(parent) = self.directory.parent() {
+                entries.insert(0, SaveEntry::folder("..".into(), parent.to_owned()));
+            }
+            entries
+        };
+        self.selected = None;
+        self.page = self.page.min(self.page_count() - 1);
+    }
+
+    fn visit(&mut self, path: PathBuf) {
+        if !path.starts_with(&self.root) || !path.is_dir() || path.is_symlink() {
+            self.status = "La carpeta ya no está disponible.".into();
+            return;
+        }
+        self.directory = path;
+        self.page = 0;
+        self.status.clear();
+        self.refresh();
+    }
+
+    fn create_folder(&mut self, name: &str) {
+        let name = name.trim();
+        if !valid_name(name) {
+            self.status = "Escribí un nombre válido para la carpeta.".into();
+            return;
+        }
+        let folder = self.directory.join(name);
+        let result =
+            std::fs::create_dir_all(&self.directory).and_then(|()| std::fs::create_dir(&folder));
+        match result {
+            Ok(()) => {
+                self.refresh();
+                if let Some(i) = self.entries.iter().position(|entry| entry.path == folder) {
+                    self.page = i / SAVE_WINDOW_ROWS;
+                }
+                self.status = format!("Carpeta creada. Hacé clic en [{name}] para abrirla.");
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                self.status = format!("Ya existe un archivo o carpeta con el nombre {name}.");
+            }
+            Err(error) => self.status = format!("No se pudo crear la carpeta. {error}"),
         }
     }
 
@@ -115,6 +171,7 @@ pub(crate) enum SaveWindowButton {
     Confirm,
     Cancel,
     Delete,
+    NewFolder,
     PrevPage,
     NextPage,
 }
@@ -129,7 +186,23 @@ pub(crate) fn save_dir_from(json_save_path: &str) -> PathBuf {
     }
 }
 
-/// Lista `.json` y `.sav` de la carpeta de partidas, más reciente primero.
+impl SaveEntry {
+    fn folder(name: String, path: PathBuf) -> Self {
+        Self {
+            name,
+            path,
+            kind: SaveFileKind::Directory,
+            modified_label: String::new(),
+            size_label: String::new(),
+        }
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && name.chars().all(|c| sanitize_filename_char(c).is_some())
+}
+
+/// Subcarpetas y partidas de la carpeta actual, más reciente primero.
 #[must_use]
 pub(crate) fn scan_save_dir(dir: &Path) -> Vec<SaveEntry> {
     let Ok(read) = std::fs::read_dir(dir) else {
@@ -138,6 +211,16 @@ pub(crate) fn scan_save_dir(dir: &Path) -> Vec<SaveEntry> {
     let mut found: Vec<(SaveEntry, SystemTime)> = Vec::new();
     for entry in read.flatten() {
         let path = entry.path();
+        let Ok(ty) = entry.file_type() else { continue };
+        if ty.is_dir() {
+            if let Some(name) = entry.file_name().to_str() {
+                found.push((SaveEntry::folder(name.to_owned(), path), UNIX_EPOCH));
+            }
+            continue;
+        }
+        if !ty.is_file() {
+            continue;
+        }
         let kind = match path
             .extension()
             .and_then(|e| e.to_str())
@@ -168,7 +251,12 @@ pub(crate) fn scan_save_dir(dir: &Path) -> Vec<SaveEntry> {
             modified,
         ));
     }
-    found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.name.cmp(&b.0.name)));
+    found.sort_by(|a, b| {
+        (b.0.kind == SaveFileKind::Directory)
+            .cmp(&(a.0.kind == SaveFileKind::Directory))
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.0.name.cmp(&b.0.name))
+    });
     found.into_iter().map(|(e, _)| e).collect()
 }
 
@@ -189,6 +277,12 @@ pub(crate) fn list_save_entries(primary_dir: &Path) -> Vec<SaveEntry> {
         }
     }
     entries.sort_by(|a, b| {
+        match (a.kind, b.kind) {
+            (SaveFileKind::Directory, SaveFileKind::Directory) => return a.name.cmp(&b.name),
+            (SaveFileKind::Directory, _) => return std::cmp::Ordering::Less,
+            (_, SaveFileKind::Directory) => return std::cmp::Ordering::Greater,
+            _ => {}
+        }
         let ma = std::fs::metadata(&a.path).and_then(|m| m.modified()).ok();
         let mb = std::fs::metadata(&b.path).and_then(|m| m.modified()).ok();
         mb.cmp(&ma).then_with(|| a.name.cmp(&b.name))

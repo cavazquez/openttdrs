@@ -23,13 +23,15 @@
       "output": "crates/openttdrs-core/tests/fixtures/parity/temperate_payment_15_3.tsv",
       "inputs": [
         "reference/openttd-upstream/src/economy.cpp",
+        "reference/openttd-upstream/src/core/math_func.hpp",
+        "reference/openttd-upstream/src/table/settings/economy_settings.ini",
         "reference/openttd-upstream/src/table/cargo_const.h"
       ],
       "check": "regenerate_or_hash",
       "requires_opengfx": false,
       "output_sha256": "097953112a928e2a471939dd865fa6b7ae04c05c5099824b3ef34ec26cad35a6",
       "license": "GPL-2.0-only (ejecución temporal de GetTransportedGoodsIncome de OpenTTD)",
-      "note": "V1-PAY: 198 ingresos Temperate, dos vectores originales V1-COAL-TRANSFER y 512 pagos por distancia/edad; el cuerpo C++ literal del pin 15.3 genera los tres corpus. --check valida fixtures, procedencia y hashes de fuente; no ejecuta recorridos nativos."
+      "note": "V1-PAY: 198 ingresos Temperate, dos vectores originales V1-COAL-TRANSFER y 512 pagos por distancia/edad; OpenTTD 16.0 con envejecimiento al 100% debe reproducir las tres tablas de 15.3. --check valida fixtures, procedencia y hashes de fuente; no ejecuta recorridos nativos."
     },
     {
       "id": "house_draw_data",
@@ -55,7 +57,7 @@
       ],
       "check": "regenerate_or_hash",
       "requires_opengfx": false,
-      "output_sha256": "fe2fe047821866a78286333caede9a40cd56f496f02049e65c0d99392bb4370c",
+      "output_sha256": "c0547e07de6c22c1fd68edb166b4f2945e0ae9225a2f6e340c9ecf7a2ea9512e",
       "license": "GPL-2.0-only (gráficos extra predeterminados de OpenTTD)",
       "note": "Los 18 slots Action5 0x09 y sus anclas NFO vienen de openttd.grf; el check en CI valida metadata y el local valida además los PNG 8bpp extraídos."
     },
@@ -69,7 +71,7 @@
       ],
       "check": "regenerate_or_hash",
       "requires_opengfx": false,
-      "output_sha256": "e73089350497c42c46413fb62e8e7f8b538901e70b8893da7cef18ff09c211c3",
+      "output_sha256": "dbe3dc214b9d52b18a2b3cdfcfd860d19e35ce59a68e30bd9867ff674e2d86a0",
       "license": "GPL-2.0-only (gráficos extra predeterminados de OpenTTD)",
       "note": "Action5 0x17 publica 16 slots por clima; Arctic y Toyland publican ocho y el extractor duplica explícitamente sus vistas para los slots nieve/desierto."
     },
@@ -101,6 +103,7 @@
       "output": "crates/openttdrs-client/src/sprites/track_fence_meta_generated.rs",
       "inputs": [],
       "check": "regenerate_or_hash",
+      "requires_global_nfo": true,
       "requires_opengfx": true,
       "output_sha256": "1c0a3049be4c95cbe06f756b3068ae5b752033e5248ec4a34877646c95901a47",
       "license": "metadatos NFO OpenGFX locales (GPL-2.0+)",
@@ -177,6 +180,7 @@
         "third_party/openttd/industry_land.h"
       ],
       "check": "regenerate_or_hash",
+      "requires_global_nfo": true,
       "requires_opengfx": true,
       "output_sha256": "05f0db69a6214f49a23990a4daee006057d62ffab8bfd38864068a1e75acecd4",
       "license": "GPL-2.0-only (OpenTTD industry_land.h) + metadatos NFO OpenGFX locales",

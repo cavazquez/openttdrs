@@ -99,8 +99,9 @@ usa el exportador completo; para otro árbol local, el opt-in mantiene sólo el
 exportador mínimo de bytes, sin portar las trazas PBS/FTA históricas.
 
 ```bash
-./patches/openttd-15.3-snapshot-export/integrate.sh
-cmake --build reference/openttd-upstream/build -j
+./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle
+cmake -B reference/openttd-15.3-oracle/build -S reference/openttd-15.3-oracle -DOPTION_DEDICATED=ON
+cmake --build reference/openttd-15.3-oracle/build -j
 
 # Árbol local no pinneado, por ejemplo OpenTTD 16 beta.
 OPENTTDRS_ALLOW_UNPINNED=1 \

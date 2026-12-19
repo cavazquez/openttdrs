@@ -1,6 +1,6 @@
 /*
  * Snapshot export for openttdrs parity (#110).
- * Applied onto OpenTTD @ docs/parity/openttd-reference.json (tag 15.3).
+ * Applied onto OpenTTD @ docs/parity/openttd-reference-15.3.json (tag 15.3).
  */
 
 #ifndef OPENTTDRS_SNAPSHOT_EXPORT_H

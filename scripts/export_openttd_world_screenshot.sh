@@ -13,7 +13,7 @@ fi
 
 SAV="$(realpath "$1")"
 OUT="$(realpath -m "$2")"
-BIN="${3:-${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}}"
+BIN="${3:-${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}}"
 CENTER="${4:-${OPENTTDRS_WORLD_SCREENSHOT_CENTER:-}}"
 RESOLUTION="${5:-${OPENTTDRS_WORLD_SCREENSHOT_RES:-1280x720}}"
 SCALE="${OPENTTDRS_WORLD_SCREENSHOT_SCALE:-1}"

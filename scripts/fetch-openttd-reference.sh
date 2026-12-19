@@ -22,19 +22,25 @@ mkdir -p "${ROOT}/reference"
 checkout_pinned() {
   local dest="$1"
   echo "Fetch explícito del commit ${EXPECTED} (tag ${TAG})..."
-  # GitHub permite fetch por SHA con depth 1; evita clonar todo el historial.
-  if ! git -C "${dest}" fetch --depth 1 origin "${EXPECTED}"; then
-    echo "error: no se pudo fetch ${EXPECTED} desde ${URL}" >&2
-    echo "  Probá sin shallow: git -C ${dest} fetch origin ${EXPECTED}" >&2
-    exit 1
+  # CMake obtiene la versión del tag. Verificar el commit antes de cambiar HEAD.
+  if [[ -z "${OPENTTD_UPSTREAM_COMMIT:-}" ]]; then
+    git -C "$dest" fetch --depth 1 "$URL" "refs/tags/$TAG:refs/tags/$TAG"
+    if [[ "$(git -C "$dest" rev-parse "refs/tags/$TAG^{commit}")" != "$EXPECTED" ]]; then
+      echo "error: el tag $TAG no apunta al commit del manifiesto" >&2
+      exit 1
+    fi
+  else
+    git -C "$dest" fetch --depth 1 "$URL" "$EXPECTED"
   fi
-  git -C "${dest}" checkout --force --detach "${EXPECTED}"
+  git -C "${dest}" checkout --detach "${EXPECTED}"
 }
 
 if [[ -d "${DEST}/.git" ]]; then
   echo "Actualizando ${DEST} al commit fijado..."
-  git -C "${DEST}" remote set-url origin "${URL}" 2>/dev/null \
-    || git -C "${DEST}" remote add origin "${URL}"
+  if [[ -n "$(git -C "$DEST" status --porcelain)" ]]; then
+    echo "error: hay cambios locales en $DEST. Preservá esa copia antes de actualizar." >&2
+    exit 1
+  fi
   checkout_pinned "${DEST}"
 else
   echo "Clonando OpenTTD en ${DEST} (solo commit fijado)..."

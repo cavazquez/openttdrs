@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=lib/openttd_reference.sh
-source "${ROOT}/scripts/lib/openttd_reference.sh"
+# shellcheck source=lib/openttd_15_3_reference.sh
+source "${ROOT}/scripts/lib/openttd_15_3_reference.sh"
 
 if [[ $# -lt 2 || $# -gt 4 ]]; then
   echo "Uso: $0 <partida.sav> <salida.jsonl> [openttd-bin] [x0,y0,x1,y1]" >&2
@@ -17,7 +17,7 @@ SORT_OUT="${OPENTTDRS_WORLD_SORT_OUT:-}"
 if [[ -n "$SORT_OUT" ]]; then
   SORT_OUT="$(realpath -m "$SORT_OUT")"
 fi
-BIN="$(realpath -m "${3:-${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}}")"
+BIN="$(realpath -m "${3:-${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}}")"
 REGION="${4:-${OPENTTDRS_WORLD_DRAW_REGION:-}}"
 COMMIT="${OPENTTDRS_OPENTTD_COMMIT:-$(openttd_manifest_get "$ROOT" commit)}"
 BUILD_DIR="$(dirname "$BIN")"

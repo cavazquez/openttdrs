@@ -1,0 +1,38 @@
+{
+  "fixtures": [
+    {
+      "cases": 198,
+      "path": "crates/openttdrs-core/tests/fixtures/parity/temperate_payment_15_3.tsv",
+      "provenance_sha256": "038cd54ae86fd6380ced9a66429959a20fbb7bf88ad05571a294cb65d71bd897",
+      "sha256": "097953112a928e2a471939dd865fa6b7ae04c05c5099824b3ef34ec26cad35a6"
+    },
+    {
+      "cases": 2,
+      "path": "crates/openttdrs-core/tests/fixtures/parity/coal_transfer_15_3.tsv",
+      "provenance_sha256": "caa2c86db13e2df0be547b03a1a293b197e540799718b7dfd954a98891272756",
+      "sha256": "495318d32dc2480d41c546e43b611ed0806f07c8582e03701c3fadb2591d9132"
+    },
+    {
+      "cases": 512,
+      "path": "crates/openttdrs-core/tests/fixtures/parity/coal_transfer_income_15_3.tsv",
+      "provenance_sha256": "af45da83f5d1b8eb55538f8755ffe7adf921cec81979f2f9dc5b1b57e8e18d1d",
+      "sha256": "f3b2668abe03cc6628a8cf4e1825a1dd9b1a3c3b9c7926db46bac6bb38366ab8"
+    }
+  ],
+  "generator": "scripts/temperate_payment_oracle.py",
+  "oracle": {
+    "cargo_aging_rate": 100,
+    "execution": "literal C++ body extracted and compiled with CargoSpec stubs",
+    "function": "GetTransportedGoodsIncome",
+    "openttd_commit": "c86acf0b05839aa7b973bef5f8591a60caa8a13a",
+    "openttd_tag": "16.0",
+    "scale_function": "ScaleByPercentage",
+    "source_sha256": {
+      "src/core/math_func.hpp": "6d3fb6bd176dd375f05ccc991f69749241b44244dd5256dafd2603edf20b221b",
+      "src/economy.cpp": "e9a41c922184f446fbb25099fb4213b3c50683030d5834c3db7b65af91ab1b6c",
+      "src/table/cargo_const.h": "cac711a29f0bcd906a8c202219ead4ba5cec90bfc5ea2e2fc03c990ab86f43d2",
+      "src/table/settings/economy_settings.ini": "7bfbd8cdbb4ea52c772ff0b3e80ae4a61a843c316ffbb9569d72b606a2382034"
+    }
+  },
+  "schema_version": 1
+}

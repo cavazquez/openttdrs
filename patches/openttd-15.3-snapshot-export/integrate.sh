@@ -4,14 +4,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PATCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST="${1:-${ROOT}/reference/openttd-upstream}"
+DEST="${1:-${ROOT}/reference/openttd-15.3-oracle}"
 
-# shellcheck source=../../scripts/lib/openttd_reference.sh
-source "${ROOT}/scripts/lib/openttd_reference.sh"
+# shellcheck source=../../scripts/lib/openttd_15_3_reference.sh
+source "${ROOT}/scripts/lib/openttd_15_3_reference.sh"
 
 EXPECTED="$(openttd_manifest_get "$ROOT" commit)"
 if [[ ! -e "${DEST}/.git" ]]; then
-  echo "error: no hay clon en ${DEST}; corré ./scripts/fetch-openttd-reference.sh" >&2
+  echo "error: no hay clon en ${DEST}; corré ./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle" >&2
   exit 1
 fi
 ACTUAL="$(git -C "${DEST}" rev-parse HEAD)"
@@ -19,7 +19,7 @@ MODE="full"
 if [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
 	if [[ "${OPENTTDRS_ALLOW_UNPINNED:-0}" != "1" ]]; then
 		echo "error: ${DEST} está en ${ACTUAL}, manifiesto espera ${EXPECTED}" >&2
-		echo "  ./scripts/fetch-openttd-reference.sh" >&2
+		echo "  ./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle" >&2
 		echo "  o OPENTTDRS_ALLOW_UNPINNED=1 $0 ${DEST} para usar otro árbol bajo tu responsabilidad" >&2
 		exit 1
 	fi

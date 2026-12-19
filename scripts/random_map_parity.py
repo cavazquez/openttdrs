@@ -66,7 +66,7 @@ def parse_matrix(value: str) -> list[tuple[int, int]]:
 
 
 def load_manifest_commit() -> str:
-    path = ROOT / "docs/parity/openttd-reference.json"
+    path = ROOT / "docs/parity/openttd-reference-15.3.json"
     try:
         return str(json.loads(path.read_text(encoding="utf-8"))["commit"])
     except (OSError, KeyError, json.JSONDecodeError) as error:
@@ -328,11 +328,11 @@ def candidate_provenance(path: Path, *, managed: bool) -> dict[str, Any]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-upstream/build/openttd")
+    parser.add_argument("--reference-bin", type=Path, default=ROOT / "reference/openttd-15.3-oracle/build/openttd")
     parser.add_argument(
         "--reference-commit",
         default=os.environ.get("OPENTTDRS_REFERENCE_COMMIT"),
-        help="commit del checkout usado (por defecto, el pin de docs/parity/openttd-reference.json)",
+        help="commit del checkout usado (por defecto, el pin de docs/parity/openttd-reference-15.3.json)",
     )
     parser.add_argument("--candidate-bin", type=Path)
     parser.add_argument("--matrix", default=DEFAULT_MATRIX, help=f"tamaños y cantidad; default: {DEFAULT_MATRIX}")

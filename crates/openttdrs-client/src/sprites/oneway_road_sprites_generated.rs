@@ -1,6 +1,6 @@
 //! GENERADO por scripts/extract_oneway_road_sprites.py — no editar a mano.
 //!
-//! Fallback Action5 0x09 de `openttd.grf` (OpenTTD 15.3). El GRF
+//! Fallback Action5 0x09 de `openttd.grf`. El GRF
 //! oficial es 8bpp también cuando la base seleccionada es OpenGFX2 32bpp.
 
 pub const SPR_ONEWAY_BASE: u32 = 6105;

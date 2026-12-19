@@ -38,7 +38,9 @@ tramo final acredita una vez el bruto; el ledger verifica exactamente
 ## Oráculo acotado
 
 `scripts/temperate_payment_oracle.py` compila el cuerpo literal nativo de
-`GetTransportedGoodsIncome` del pin OpenTTD 15.3. Además del corpus V1-PAY,
+`GetTransportedGoodsIncome` de OpenTTD 16.0 con envejecimiento al 100 % y
+[verifica la igualdad con los pagos de 15.3](temperate-payment-oracle.md).
+Además del corpus V1-PAY,
 conserva dos vectores de pago: `transfer COAL 4 20 7 57` y
 `final COAL 4 40 24 107`. Sus edades son entradas elegidas para la fórmula,
 no una cronología medida ejecutando camiones en el simulador nativo.

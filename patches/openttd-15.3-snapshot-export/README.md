@@ -1,6 +1,6 @@
 # OpenTTD snapshot and world-raw export (openttdrs #110, #305)
 
-Parche/integración para el commit fijado en [`docs/parity/openttd-reference.json`](../../docs/parity/openttd-reference.json) (tag **15.3**).
+Parche/integración para el commit fijado en [`docs/parity/openttd-reference-15.3.json`](../../docs/parity/openttd-reference-15.3.json) (tag **15.3**).
 
 Produce JSON compatible con `snapshot_dumper` **desde el motor C++**, sin `parse_sav.py`.
 
@@ -26,8 +26,7 @@ del exportador, volver a integrar el parche y recompilar. No basta con
 actualizar solamente el ejecutable Rust.
 
 ```bash
-./scripts/fetch-openttd-reference.sh
-./patches/openttd-15.3-snapshot-export/integrate.sh
+./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle
 ```
 
 ## Build (dedicated)
@@ -35,8 +34,8 @@ actualizar solamente el ejecutable Rust.
 Requiere CMake ≥ 3.17 y deps: zlib, liblzma, lzo, libpng, curl (y toolchain C++20).
 
 ```bash
-cmake -B reference/openttd-upstream/build -S reference/openttd-upstream -DOPTION_DEDICATED=ON
-cmake --build reference/openttd-upstream/build -j
+cmake -B reference/openttd-15.3-oracle/build -S reference/openttd-15.3-oracle -DOPTION_DEDICATED=ON
+cmake --build reference/openttd-15.3-oracle/build -j
 ```
 
 ## Captura raster a zoom nativo
@@ -49,7 +48,7 @@ alejada contra OpenTTD a zoom normal:
 ```bash
 OPENTTDRS_WORLD_SCREENSHOT_SCALE=2 \
   ./scripts/export_openttd_world_screenshot.sh save/Kale_TitleGame.sav \
-  /tmp/kale-out2.png reference/openttd-upstream/build/openttd 189,126 1280x720
+  /tmp/kale-out2.png reference/openttd-15.3-oracle/build/openttd 189,126 1280x720
 ```
 
 La correspondencia exacta con `ZoomLevel` y el flujo combinado con el
@@ -62,8 +61,8 @@ pin que ya depende de él; así no mezcla dos implementaciones de `world-raw`.
 
 ```bash
 export OPENTTDRS_SNAPSHOT_OUT=/tmp/openttd.oracle.json
-export OPENTTDRS_OPENTTD_COMMIT="$(python3 -c 'import json;print(json.load(open("docs/parity/openttd-reference.json"))["commit"])')"
-./reference/openttd-upstream/build/openttd -D -g crates/openttdrs-core/tests/fixtures/rail_signals_mixed.sav
+export OPENTTDRS_OPENTTD_COMMIT="$(python3 -c 'import json;print(json.load(open("docs/parity/openttd-reference-15.3.json"))["commit"])')"
+./reference/openttd-15.3-oracle/build/openttd -D -g crates/openttdrs-core/tests/fixtures/rail_signals_mixed.sav
 # el proceso puede quedarse en dedicated; el JSON se escribe al terminar AfterLoadGame
 ```
 
@@ -108,7 +107,7 @@ dedicated:
 OPENTTDRS_RANDOM_MAP_RAW_OUT=/tmp/random.reference.jsonl \
 OPENTTDRS_RANDOM_MAP_SAVE_OUT=/tmp/random.reference.sav \
 OPENTTDRS_RANDOM_MAP_SOURCE=random:64x64:seed=123 \
-./reference/openttd-upstream/build/openttd -X -c /tmp/map.cfg \
+./reference/openttd-15.3-oracle/build/openttd -X -c /tmp/map.cfg \
   -I opengfx -v null -s null -m null -b null -D -G 123 -g
 ```
 

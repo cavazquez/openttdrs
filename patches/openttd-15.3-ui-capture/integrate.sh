@@ -4,14 +4,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PATCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST="${1:-${ROOT}/reference/openttd-upstream}"
+DEST="${1:-${ROOT}/reference/openttd-15.3-oracle}"
 
-# shellcheck source=../../scripts/lib/openttd_reference.sh
-source "${ROOT}/scripts/lib/openttd_reference.sh"
+# shellcheck source=../../scripts/lib/openttd_15_3_reference.sh
+source "${ROOT}/scripts/lib/openttd_15_3_reference.sh"
 
 EXPECTED="$(openttd_manifest_get "$ROOT" commit)"
 if [[ ! -d "${DEST}/.git" ]]; then
-  echo "error: no hay clon en ${DEST}; corré ./scripts/fetch-openttd-reference.sh" >&2
+  echo "error: no hay clon en ${DEST}; corré ./scripts/setup_openttd_oracle_fork.sh reference/openttd-15.3-oracle" >&2
   exit 1
 fi
 ACTUAL="$(git -C "${DEST}" rev-parse HEAD)"

@@ -16,8 +16,8 @@
 # Uso:
 #   ./scripts/descargar_graficos.sh --8bpp
 #   ./scripts/descargar_graficos.sh --32bpp
-#   OPENGFX_VERSION=7.1 ./scripts/descargar_graficos.sh --8bpp
-#   OPENGFX2_TAG=0.8.1 ./scripts/descargar_graficos.sh --32bpp
+#   OPENGFX_VERSION=8.0 ./scripts/descargar_graficos.sh --8bpp
+#   OPENGFX2_TAG=0.9 ./scripts/descargar_graficos.sh --32bpp
 set -euo pipefail
 
 usage() {
@@ -34,7 +34,7 @@ Opciones:
 Notas:
   - Debés elegir exactamente una opción de modo.
   - OPENGFX_VERSION aplica a --8bpp y al side-cache 8bpp de --32bpp.
-  - OPENGFX2_TAG aplica solo a --32bpp (release GitHub, p. ej. 0.8.1).
+  - OPENGFX2_TAG aplica solo a --32bpp (release GitHub, p. ej. 0.9).
   - Si --32bpp falla con \"tar: Fin de archivo inesperada\", borrá el .tar en
     .downloads/openttd/ y volvé a ejecutar (el script también detecta tars inválidos).
   - --32bpp deja OpenGFX clásico en assets/opengfx/.signal-src-8bpp/ solo para
@@ -84,18 +84,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${OPENGFX_VERSION:-8.0}"
 DEST="${ROOT}/assets/opengfx"
 DOWNLOADS_DIR="${ROOT}/.downloads/openttd"
-OPENGFX2_TAG="${OPENGFX2_TAG:-0.8.1}"
+OPENGFX2_TAG="${OPENGFX2_TAG:-0.9}"
 # `openttd.grf` es el fallback que OpenTTD carga además de cualquier baseset.
 # Mantenerlo en la misma revisión que el oráculo evita que Action5 0x09
 # (flechas de calles de sentido único) dependa por accidente de OpenGFX.
-OPENTTD_EXTRA_REF="${OPENTTD_EXTRA_REF:-15.3}"
+# shellcheck source=lib/openttd_reference.sh
+source "${ROOT}/scripts/lib/openttd_reference.sh"
+OPENTTD_EXTRA_REF="${OPENTTD_EXTRA_REF:-$(openttd_manifest_get "$ROOT" commit)}"
 OPENTTD_EXTRA_CACHE="${DOWNLOADS_DIR}/openttd-extra-${OPENTTD_EXTRA_REF}"
 CDN_8BPP="https://cdn.openttd.org/opengfx-releases/${VERSION}/opengfx-${VERSION}-all.zip"
 if [[ "${OPENGFX2_TAG}" == v0.1 ]]; then
   CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/opengfx2_32ez.tar"
   TAR_CACHE_32BPP="${DOWNLOADS_DIR}/opengfx2-${OPENGFX2_TAG}-32ez.tar"
 else
-  CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/OpenGFX2_HighDef-${OPENGFX2_TAG}.tar"
+  # El archivo de 0.9 usa la fecha y el commit de la compilación.
+  archive_version="$OPENGFX2_TAG"
+  if [[ "$OPENGFX2_TAG" == 0.9 ]]; then
+    archive_version=20261202-main-ge51dbe9556
+  fi
+  CDN_32BPP="https://github.com/OpenTTD/OpenGFX2/releases/download/${OPENGFX2_TAG}/OpenGFX2_HighDef-${archive_version}.tar"
   TAR_CACHE_32BPP="${DOWNLOADS_DIR}/opengfx2-${OPENGFX2_TAG}-highdef.tar"
 fi
 ZIP_CACHE_8BPP="${DOWNLOADS_DIR}/opengfx-${VERSION}-all.zip"
@@ -129,7 +136,8 @@ mkdir -p "${DOWNLOADS_DIR}"
 # su side-cache de señales.
 ensure_openttd_oneway_source() {
   local reference_dir="${ROOT}/reference/openttd-upstream/media/baseset/openttd"
-  if [[ -f "${reference_dir}/oneway.nfo" && -f "${reference_dir}/oneway.png" \
+  if [[ "$(git -C "$reference_dir" rev-parse HEAD 2>/dev/null || true)" == "$OPENTTD_EXTRA_REF" \
+        && -f "${reference_dir}/oneway.nfo" && -f "${reference_dir}/oneway.png" \
         && -f "${reference_dir}/tunnel_portals.nfo" && -f "${reference_dir}/tunnel_portals.png" ]]; then
     OPENTTD_ONEWAY_SOURCE_DIR="${reference_dir}"
     echo "Fallback Action5 0x09/0x17: usando pin OpenTTD local (${OPENTTD_ONEWAY_SOURCE_DIR})"

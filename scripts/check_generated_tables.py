@@ -21,6 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from nfo_sprite_meta import active_global_sprite_nfo
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "scripts" / "generated_tables_manifest.json"
 
@@ -95,6 +97,16 @@ def run_checks(*, fetch: bool) -> int:
         fetch_upstream()
 
     rc = 0
+    # Cuando está presente la referencia, las tablas locales deben corresponderle
+    # incluso si falta el atlas para regenerar sus derivados gráficos.
+    table_dir = ROOT / "reference/openttd-upstream/src/table"
+    if table_dir.is_dir():
+        for header in ("industry_land.h", "road_land.h", "station_land.h", "table/palettes.h"):
+            local = ROOT / "third_party/openttd" / header
+            upstream = table_dir / local.name
+            if not local.is_file() or not upstream.is_file() or local.read_bytes() != upstream.read_bytes():
+                print(f"DRIFT {header}: no coincide con la referencia OpenTTD", file=sys.stderr)
+                rc = 1
     for entry in man["pilots"]:
         mode = entry.get("check", "regenerate")
         out = ROOT / entry["output"]
@@ -106,6 +118,10 @@ def run_checks(*, fetch: bool) -> int:
         if mode in {"regenerate", "regenerate_or_hash", "regenerate_if_assets"}:
             inputs_ok = all((ROOT / p).is_file() for p in entry.get("inputs", []))
             assets_ok = (not entry.get("requires_opengfx")) or opengfx_house_assets_present()
+            # El cliente puede materializar los PNG del atlas sin descargar
+            # las hojas NFO originales que contienen las anclas de dibujo.
+            if entry.get("requires_global_nfo"):
+                assets_ok = assets_ok and active_global_sprite_nfo(ROOT) is not None
             can_regen = inputs_ok and assets_ok
 
             if mode == "regenerate":
@@ -127,7 +143,7 @@ def run_checks(*, fetch: bool) -> int:
                 rc = 1
                 continue
             if not can_regen:
-                why = "sin OpenGFX local" if not assets_ok else "sin OpenTTD local"
+                why = "sin fuentes OpenGFX completas" if not assets_ok else "sin OpenTTD local"
                 print(f"OK {entry['id']}: hash OK; regenerate omitido ({why})")
                 continue
             sub = check_regenerate(entry)

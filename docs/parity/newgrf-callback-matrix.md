@@ -15,7 +15,7 @@ publicados; IDs globales SAV `SLV≥55` y slots climáticos legacy `SLV<55`
 también se distinguen al hidratar `INDY`/`STNN`/`VEHS`/`LGRP`).
 
 Referencia: commit `14ec60f248547d4d062a1160f0fc26d742319888`,
-`reference/openttd-upstream/src/newgrf_callbacks.h`.
+`reference/openttd-15.3-oracle/src/newgrf_callbacks.h`.
 
 Issues: [#228](https://github.com/cavazquez/openttdrs/issues/228) (MVP CB24/CB31),
 [#266](https://github.com/cavazquez/openttdrs/issues/266) (call sites + storage no-veh + triggers).

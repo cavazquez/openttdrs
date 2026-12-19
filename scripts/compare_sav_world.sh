@@ -53,7 +53,7 @@ shift 2
 
 [[ -f "$SAV" ]] || fail "no existe la partida $SAV"
 
-OPENTTD_BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-upstream/build/openttd}"
+OPENTTD_BIN="${OPENTTD_BIN:-${ROOT}/reference/openttd-15.3-oracle/build/openttd}"
 TILE=""
 RADIUS=0
 REGION=""

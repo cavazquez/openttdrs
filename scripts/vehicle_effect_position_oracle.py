@@ -2,7 +2,7 @@
 """Execute OpenTTD's unmodified CB160 positioning function with captured spawns.
 
 Only callback inputs and effect allocation are stubbed. The positioning body
-and direction table are extracted from the supplied OpenTTD 15.3 checkout.
+and direction table are extracted from the supplied OpenTTD 15.3 or 16.0 checkout.
 Print TSV to stdout; --check compares it with the committed regression fixture.
 """
 
@@ -22,25 +22,36 @@ PREAMBLE = r"""
 #include <iostream>
 using uint = unsigned;
 using Direction = uint8_t;
+template<typename T> using DirectionIndexArray = std::array<T, 8>;
+enum class DirDiff { Right90 = 2 };
+enum class VehicleShipFlag { SecondEndFacingForward };
+namespace VehicleType { constexpr int Train = 0, Road = 1, Ship = 2, Aircraft = 3; }
 constexpr int VEH_TRAIN = 0, VEH_ROAD = 1, VEH_SHIP = 2, VEH_AIRCRAFT = 3;
 constexpr int VEHICLE_LENGTH = 8, DIRDIFF_90RIGHT = 2;
 constexpr int CBID_VEHICLE_SPAWN_VISUAL_EFFECT = 0x160, CALLBACK_FAILED = 0xffff;
 enum EffectVehicleType { EV_STEAM_SMOKE, EV_DIESEL_SMOKE, EV_ELECTRIC_SPARK,
                          EV_BREAKDOWN_SMOKE_AIRCRAFT };
 enum class VehicleRailFlag { Flipped };
-struct Flags { bool flipped; bool Test(VehicleRailFlag) const { return flipped; } };
+struct Flags {
+    bool flipped;
+    bool Test(VehicleRailFlag) const { return flipped; }
+    // The historical fixture only covers single-ended ships.
+    bool Test(VehicleShipFlag) const { return false; }
+};
 struct Vehicle {
     int type, engine_type = 0;
     Direction direction;
     struct { int cached_veh_length; } gcache;
     Flags flags;
 };
+struct Ship { static const Vehicle *From(const Vehicle *v) { return v; } };
 struct RoadVehicle { static const Vehicle *From(const Vehicle *v) { return v; } };
 struct Train { static const Vehicle *From(const Vehicle *v) { return v; } };
 uint GB(uint value, uint shift, uint bits) { return (value >> shift) & ((1U << bits) - 1); }
 bool HasBit(uint value, uint bit) { return (value & (1U << bit)) != 0; }
 Direction ReverseDir(Direction d) { return (d + 4) & 7; }
 Direction ChangeDir(Direction d, int delta) { return (d + delta) & 7; }
+Direction ChangeDir(Direction d, DirDiff delta) { return ChangeDir(d, int(delta)); }
 uint Random() { return 0; }
 uint16_t result;
 int32_t spawn_register;
@@ -82,7 +93,7 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     source = (args.source / "src/vehicle.cpp").read_text()
-    start = source.index("static const int8_t _vehicle_smoke_pos[8]")
+    start = source.rindex("\n", 0, source.index("_vehicle_smoke_pos")) + 1
     end = source.index("/**\n * Test if a bridge is above a vehicle.", start)
     with tempfile.TemporaryDirectory(prefix="vehicle-effect-oracle-") as directory:
         source_file = Path(directory) / "oracle.cpp"

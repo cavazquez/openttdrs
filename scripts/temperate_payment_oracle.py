@@ -4,8 +4,9 @@
 El harness extrae el cuerpo literal de ``GetTransportedGoodsIncome`` desde el
 checkout OpenTTD fijado, lo compila con stubs mínimos de ``CargoSpec`` y emite
 los 198 pagos Temperate, los dos vectores originales de carbón y 512 pagos
-por distancia y edad. No ejecuta una ruta nativa. No calcula el lado de
-referencia con Rust ni reescribe la fórmula de OpenTTD en Python.
+por distancia y edad. Los TSV de 15.3 son inmutables. El modo --write sólo
+registra su verificación con el pin actual. La prueba se limita a la fórmula
+de ingresos y usa el cuerpo original de C++.
 
 Uso:
   python3 scripts/temperate_payment_oracle.py reference/openttd-upstream --check
@@ -36,6 +37,9 @@ TRANSFER_INCOME_FIXTURE = ROOT / "crates/openttdrs-core/tests/fixtures/parity/co
 TRANSFER_INCOME_PROVENANCE = TRANSFER_INCOME_FIXTURE.with_suffix(".provenance.json")
 REFERENCE_MANIFEST = ROOT / "docs/parity/openttd-reference.json"
 ECONOMY_CPP = Path("src/economy.cpp")
+MATH_HPP = Path("src/core/math_func.hpp")
+ECONOMY_SETTINGS = Path("src/table/settings/economy_settings.ini")
+VERIFICATION = FIXTURE.with_name("payment_16_0.provenance.json")
 CARGO_CONST_H = Path("src/table/cargo_const.h")
 INFLATION_PAYMENT = 1 << 16
 COUNTS = (0, 1, 100)
@@ -90,6 +94,9 @@ PREAMBLE = r"""
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <limits>
+
+struct { struct { std::uint8_t cargo_aging_rate = 100; } economy; } _settings_game;
 
 using uint = unsigned int;
 using Money = std::int64_t;
@@ -123,7 +130,7 @@ constexpr int CBID_CARGO_PROFIT_CALC = 0;
 template <typename Target, typename Value>
 constexpr Target ClampTo(Value value)
 {
-    return static_cast<Target>(value);
+    return static_cast<Target>(std::min<Value>(value, std::numeric_limits<Target>::max()));
 }
 
 template <typename Value>
@@ -190,7 +197,7 @@ def verify_source(source: Path, manifest: dict[str, object]) -> None:
     actual = git_output(source, "rev-parse", "HEAD")
     if actual != expected:
         raise RuntimeError(f"OpenTTD HEAD={actual} no coincide con el pin {expected}")
-    for relative in (ECONOMY_CPP, CARGO_CONST_H):
+    for relative in (ECONOMY_CPP, CARGO_CONST_H, MATH_HPP, ECONOMY_SETTINGS):
         if not (source / relative).is_file():
             raise RuntimeError(f"falta fuente nativa requerida: {source / relative}")
         for diff_args in (("diff", "--quiet", "--", str(relative)), ("diff", "--cached", "--quiet", "--", str(relative))):
@@ -308,7 +315,14 @@ def run_native_harness(literal_function: str, harness: str) -> str:
 
 def native_harness_inputs(source: Path) -> tuple[str, list[tuple[str, int, int, int]]]:
     economy = (source / ECONOMY_CPP).read_text(encoding="utf-8")
-    literal_function = extract_function(
+    settings = (source / ECONOMY_SETTINGS).read_text(encoding="utf-8")
+    if not re.search(r"var\s*=\s*economy\.cargo_aging_rate\s*\n[^\[]*?\bdef\s*=\s*100\b", settings):
+        raise RuntimeError("verificar valor predeterminado de economy.cargo_aging_rate")
+    scale = extract_function(
+        (source / MATH_HPP).read_text(encoding="utf-8"),
+        "template <typename T, typename U>\nconstexpr T ScaleByPercentage(",
+    )
+    literal_function = scale + extract_function(
         economy,
         "Money GetTransportedGoodsIncome(uint num_pieces, uint dist, uint16_t transit_periods, CargoType cargo_type)",
     )
@@ -351,66 +365,14 @@ def oracle_provenance(source: Path, manifest: dict[str, object]) -> dict[str, ob
         "openttd_tag": manifest["tag"],
         "openttd_commit": git_output(source, "rev-parse", "HEAD"),
         "function": "GetTransportedGoodsIncome",
+        "cargo_aging_rate": 100,
+        "scale_function": "ScaleByPercentage",
         "execution": "literal C++ body extracted and compiled with CargoSpec stubs",
         "source_sha256": {
             str(ECONOMY_CPP): sha256_file(source / ECONOMY_CPP),
+            str(MATH_HPP): sha256_file(source / MATH_HPP),
+            str(ECONOMY_SETTINGS): sha256_file(source / ECONOMY_SETTINGS),
             str(CARGO_CONST_H): sha256_file(source / CARGO_CONST_H),
-        },
-    }
-
-
-def expected_provenance(source: Path, manifest: dict[str, object], table: str) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "contract": "V1-PAY",
-        "generator": "scripts/temperate_payment_oracle.py",
-        "oracle": oracle_provenance(source, manifest),
-        "parameters": {
-            "inflation_payment": INFLATION_PAYMENT,
-            "counts": list(COUNTS),
-            "distances": list(DISTANCES),
-            "transit_days": list(TRANSIT_DAYS),
-            "newgrf": False,
-            "climate": "Temperate",
-            "cargo_labels": [label for label, _ in TEMPERATE_CARGOS],
-        },
-        "fixture": {
-            "path": str(FIXTURE.relative_to(ROOT)),
-            "sha256": sha256_bytes(table.encode("utf-8")),
-            "cases": fixture_case_count(table),
-        },
-    }
-
-
-def expected_transfer_provenance(
-    source: Path, manifest: dict[str, object], trace: str,
-    cases=TRANSFER_TRACE_CASES, fixture: Path = TRANSFER_FIXTURE,
-) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "contract": "V1-COAL-TRANSFER" if fixture == TRANSFER_FIXTURE else "V1-COAL-TRANSFER-INCOME",
-        "generator": "scripts/temperate_payment_oracle.py",
-        "oracle": oracle_provenance(source, manifest),
-        "parameters": {
-            "inflation_payment": INFLATION_PAYMENT,
-            "newgrf": False,
-            "climate": "Temperate",
-            "cases": [
-                {
-                    "phase": phase,
-                    "cargo": cargo,
-                    "count": count,
-                    "distance": distance,
-                    "transit_days": transit,
-                }
-                for phase, cargo, count, distance, transit in cases
-            ],
-            "feeder_payment_share_percent": 75,
-        },
-        "fixture": {
-            "path": str(fixture.relative_to(ROOT)),
-            "sha256": sha256_bytes(trace.encode("utf-8")),
-            "cases": transfer_trace_case_count(trace, cases),
         },
     }
 
@@ -424,35 +386,16 @@ def first_difference(expected: str, actual: str) -> str:
     return f"cantidad de líneas: esperado {len(expected_lines)}, actual {len(actual_lines)}"
 
 
-def check_fixture(table: str, provenance: dict[str, object]) -> None:
-    if not FIXTURE.is_file():
-        raise RuntimeError(f"falta fixture versionada: {FIXTURE}")
-    current = FIXTURE.read_text(encoding="utf-8")
-    if current != table:
-        raise RuntimeError(f"DRIFT V1-PAY: {first_difference(table, current)}")
-    if not PROVENANCE.is_file():
-        raise RuntimeError(f"falta procedencia versionada: {PROVENANCE}")
-    current_provenance = json.loads(PROVENANCE.read_text(encoding="utf-8"))
-    if current_provenance != provenance:
-        raise RuntimeError("DRIFT V1-PAY: la procedencia/hash no coincide con la tabla nativa")
-
-
-def check_transfer_trace(
-    trace: str, provenance: dict[str, object], fixture: Path = TRANSFER_FIXTURE,
-    provenance_path: Path = TRANSFER_PROVENANCE,
-) -> None:
-    if not fixture.is_file():
-        raise RuntimeError(f"falta fixture versionada: {fixture}")
-    current = fixture.read_text(encoding="utf-8")
-    if current != trace:
-        raise RuntimeError(f"DRIFT V1-COAL-TRANSFER: {first_difference(trace, current)}")
-    if not provenance_path.is_file():
-        raise RuntimeError(f"falta procedencia versionada: {provenance_path}")
-    current_provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
-    if current_provenance != provenance:
-        raise RuntimeError(
-            "DRIFT V1-COAL-TRANSFER: la procedencia/hash no coincide con la traza nativa"
-        )
+def check_fixture(fixture: Path, provenance: Path, table: str, count: int) -> dict[str, object]:
+    """Require byte identity and retain the original, independently recorded hashes."""
+    original = json.loads(provenance.read_text(encoding="utf-8"))
+    if fixture.read_bytes() != table.encode("utf-8"):
+        raise RuntimeError(f"DRIFT {fixture.name}: {first_difference(table, fixture.read_text())}")
+    details = {"path": str(fixture.relative_to(ROOT)), "sha256": sha256_file(fixture), "cases": count}
+    if original["fixture"] != details or original["oracle"]["openttd_tag"] != "15.3":
+        raise RuntimeError(f"DRIFT {fixture.name}: la procedencia histórica no coincide")
+    details["provenance_sha256"] = sha256_file(provenance)
+    return details
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -469,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="comparar contra fixture/procedencia versionadas")
-    mode.add_argument("--write", action="store_true", help="actualizar fixture/procedencia desde el oracle nativo")
+    mode.add_argument("--write", action="store_true", help="registrar verificación del corpus histórico con la referencia actual")
     args = parser.parse_args(argv)
 
     try:
@@ -478,39 +421,25 @@ def main(argv: list[str] | None = None) -> int:
         table = native_table(args.source)
         trace = native_transfer_trace(args.source)
         income_sweep = native_transfer_trace(args.source, TRANSFER_INCOME_CASES)
-        provenance = expected_provenance(args.source, manifest, table)
-        transfer_provenance = expected_transfer_provenance(args.source, manifest, trace)
-        income_provenance = expected_transfer_provenance(
-            args.source, manifest, income_sweep, TRANSFER_INCOME_CASES, TRANSFER_INCOME_FIXTURE
-        )
-        if args.check:
-            check_fixture(table, provenance)
-            check_transfer_trace(trace, transfer_provenance)
-            check_transfer_trace(income_sweep, income_provenance, TRANSFER_INCOME_FIXTURE, TRANSFER_INCOME_PROVENANCE)
-            print(f"OK: V1-PAY {provenance['fixture']['cases']} casos nativos; hash {provenance['fixture']['sha256']}")
-            print(
-                "OK: V1-COAL-TRANSFER "
-                f"{transfer_provenance['fixture']['cases']} casos nativos; "
-                f"hash {transfer_provenance['fixture']['sha256']}"
-            )
-            print(f"OK: V1-COAL-TRANSFER-INCOME {income_provenance['fixture']['cases']} pagos nativos")
-        elif args.write:
-            FIXTURE.write_text(table, encoding="utf-8")
-            PROVENANCE.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            TRANSFER_FIXTURE.write_text(trace, encoding="utf-8")
-            TRANSFER_PROVENANCE.write_text(
-                json.dumps(transfer_provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-            )
-            TRANSFER_INCOME_FIXTURE.write_text(income_sweep, encoding="utf-8")
-            TRANSFER_INCOME_PROVENANCE.write_text(
-                json.dumps(income_provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-            )
-            print(
-                "Escritos "
-                f"{FIXTURE.relative_to(ROOT)}, {PROVENANCE.relative_to(ROOT)}, "
-                f"{TRANSFER_FIXTURE.relative_to(ROOT)}, {TRANSFER_PROVENANCE.relative_to(ROOT)}, "
-                f"{TRANSFER_INCOME_FIXTURE.relative_to(ROOT)} y {TRANSFER_INCOME_PROVENANCE.relative_to(ROOT)}"
-            )
+        if args.check or args.write:
+            fixtures = [
+                check_fixture(FIXTURE, PROVENANCE, table, fixture_case_count(table)),
+                check_fixture(TRANSFER_FIXTURE, TRANSFER_PROVENANCE, trace, transfer_trace_case_count(trace)),
+                check_fixture(TRANSFER_INCOME_FIXTURE, TRANSFER_INCOME_PROVENANCE, income_sweep,
+                              transfer_trace_case_count(income_sweep, TRANSFER_INCOME_CASES)),
+            ]
+            evidence = {
+                "schema_version": 1,
+                "generator": "scripts/temperate_payment_oracle.py",
+                "oracle": oracle_provenance(args.source, manifest),
+                "fixtures": fixtures,
+            }
+            if args.write:
+                VERIFICATION.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            elif json.loads(VERIFICATION.read_text(encoding="utf-8")) != evidence:
+                raise RuntimeError("DRIFT: la procedencia de la verificación no coincide con el pin")
+            for fixture in fixtures:
+                print(f"OK: {fixture['path']} ({fixture['cases']} casos, {fixture['sha256']})")
         else:
             print(table, end="")
             print(trace, end="")

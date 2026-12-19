@@ -40,6 +40,8 @@ pub fn news_type_label(news_type: NewsType) -> &'static str {
         NewsType::IndustryOpen => "Apertura de industria",
         NewsType::IndustryClose => "Cierre de industria",
         NewsType::Economy => "Economía",
+        NewsType::ArrivalCompany => "Primera llegada propia",
+        NewsType::ArrivalOther => "Primera llegada rival",
     }
 }
 

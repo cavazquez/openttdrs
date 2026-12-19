@@ -1012,6 +1012,8 @@ pub(crate) fn text(locale: Locale, source: &str) -> &str {
         "¡Tu primer autobús está en marcha!" => "Your first bus is running!",
         "¡Tu primer camión está en marcha!" => "Your first truck is running!",
         "¡Tu primer tranvía está en marcha!" => "Your first tram is running!",
+        "Primera llegada propia" => "First arrival at own station",
+        "Primera llegada rival" => "First arrival of a competitor",
         "¡Tu primer tren está en marcha!" => "Your first train is running!",
         "¡Tu primer barco está en marcha!" => "Your first ship is underway!",
         "¡Tu primer avión está en marcha!" => "Your first aircraft is in the air!",
@@ -1643,7 +1645,10 @@ fn is_news_fragment(value: &str) -> bool {
 /// GameScript.
 #[must_use]
 pub(crate) fn localized_calendar_date(locale: Locale, tick: GameTick) -> String {
-    let source = format_calendar_date(tick);
+    localize_calendar_source(locale, format_calendar_date(tick))
+}
+
+pub(crate) fn localize_calendar_source(locale: Locale, source: String) -> String {
     if locale == Locale::Es {
         return source;
     }

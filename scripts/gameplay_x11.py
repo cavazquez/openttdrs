@@ -16,7 +16,15 @@ class XImage(c.Structure):
 
 
 class Session:
-    def __init__(self, binary, native, hz=30, save=None, center="0,-2006"):
+    def __init__(
+        self,
+        binary,
+        native,
+        hz=30,
+        save=None,
+        center="0,-2006",
+        language=None,
+    ):
         self.folder = tempfile.TemporaryDirectory()
         self.display = clock.Display()
         x = self.x = self.display.x
@@ -31,7 +39,13 @@ class Session:
         self.last_view = None
         self.draws = []
         self.proc = clock.launch(
-            binary, native, hz, Path(self.folder.name), save or clock.SAVE, center
+            binary,
+            native,
+            hz,
+            Path(self.folder.name),
+            save or clock.SAVE,
+            center,
+            language,
         )
         self.io = threading.Thread(target=self.read, daemon=True)
         self.io.start()

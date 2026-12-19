@@ -32,6 +32,9 @@ pub enum NewsType {
     IndustryClose,
     /// Recesión económica (`NewsType::Economy` en `OpenTTD`).
     Economy,
+    /// Primera llegada de cada medio de transporte a una estación.
+    ArrivalCompany,
+    ArrivalOther,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +50,13 @@ pub enum NewsReference {
     Tile(TileCoord),
     /// Motor relacionado con una noticia de disponibilidad o preview.
     Engine(u16),
+    /// El diario sigue al vehículo. El ancla permite recuperar la estación.
+    Arrival {
+        vehicle: u32,
+        station: TileCoord,
+        kind: VehicleKind,
+        freight_tram: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +150,18 @@ pub struct NewsDisplaySettings {
     pub industry_close: NewsDisplayMode,
     #[serde(default = "default_economy_display")]
     pub economy: NewsDisplayMode,
+    #[serde(default = "default_arrival_company_display")]
+    pub arrival_company: NewsDisplayMode,
+    #[serde(default = "default_arrival_other_display")]
+    pub arrival_other: NewsDisplayMode,
+}
+
+const fn default_arrival_company_display() -> NewsDisplayMode {
+    NewsDisplayMode::Full
+}
+
+const fn default_arrival_other_display() -> NewsDisplayMode {
+    NewsDisplayMode::Summary
 }
 
 const fn default_accident_display() -> NewsDisplayMode {
@@ -186,6 +208,8 @@ impl NewsDisplaySettings {
             industry_open: NewsDisplayMode::Summary,
             industry_close: NewsDisplayMode::Summary,
             economy: NewsDisplayMode::Summary,
+            arrival_company: default_arrival_company_display(),
+            arrival_other: default_arrival_other_display(),
         }
     }
 
@@ -202,6 +226,8 @@ impl NewsDisplaySettings {
             NewsType::IndustryOpen => self.industry_open,
             NewsType::IndustryClose => self.industry_close,
             NewsType::Economy => self.economy,
+            NewsType::ArrivalCompany => self.arrival_company,
+            NewsType::ArrivalOther => self.arrival_other,
         }
     }
 
@@ -217,6 +243,8 @@ impl NewsDisplaySettings {
             NewsType::IndustryOpen => self.industry_open = mode,
             NewsType::IndustryClose => self.industry_close = mode,
             NewsType::Economy => self.economy = mode,
+            NewsType::ArrivalCompany => self.arrival_company = mode,
+            NewsType::ArrivalOther => self.arrival_other = mode,
         }
     }
 }

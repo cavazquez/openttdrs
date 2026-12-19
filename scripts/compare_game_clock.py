@@ -103,7 +103,15 @@ class Display:
         self.x.XCloseDisplay(self.display)
 
 
-def launch(binary, native, hz, folder, save=SAVE, center="0,-2006"):
+def launch(
+    binary,
+    native,
+    hz,
+    folder,
+    save=SAVE,
+    center="0,-2006",
+    language=None,
+):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENTTDRS_")}
     env.pop("WAYLAND_DISPLAY", None)
     for name in (
@@ -117,9 +125,11 @@ def launch(binary, native, hz, folder, save=SAVE, center="0,-2006"):
         env[name] = str(folder)
     if native:
         cfg = folder / "openttd.cfg"
+        languages = {"en": "english", "es": "spanish"}
         cfg.write_text(
             f"[gui]\nrefresh_rate = {hz}\nautosave_interval = 0\n"
             "[misc]\nvideo_hw_accel = false\nvideo_vsync = false\n"
+            + (f"language = {languages[language]}.lng\n" if language else "")
         )
         env.update(SDL_VIDEODRIVER="x11", SDL_RENDER_DRIVER="software")
         command = [
@@ -154,6 +164,8 @@ def launch(binary, native, hz, folder, save=SAVE, center="0,-2006"):
             WGPU_BACKEND="vulkan",
         )
         command = [binary]
+    if language:
+        env["OPENTTDRS_LANGUAGE"] = language
     return subprocess.Popen(
         command,
         cwd=folder,

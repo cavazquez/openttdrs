@@ -8,6 +8,7 @@ Cada una conserva su licencia original:
 | OpenGFX | 8.0; sprites procesados en `assets/opengfx/` | GPL-2.0; The OpenGFX Team y contribuidores | [OpenGFX](https://github.com/OpenTTD/OpenGFX) |
 | OpenSFX | 1.0.3, 73 WAV originales extraídos del CAT | CC BY-SA 3.0; The OpenSFX Project y autores detallados por el proyecto | [OpenSFX](https://github.com/OpenTTD/OpenSFX) · [licencia](https://creativecommons.org/licenses/by-sa/3.0/) |
 | OpenMSX | 0.4.2, 31 pistas MIDI renderizadas a OGG | GPL-2.0; The OpenMSX Project y compositores acreditados por el proyecto | [OpenMSX](https://github.com/OpenTTD/OpenMSX) |
+| OpenTTD TrueType v0.9.2 | Máscaras de OpenTTD-Serif y OpenTTD-Small para el diario de primeras llegadas | GPL-2.0, Zephyris | [Código fuente](https://github.com/OpenTTD/OpenTTD-TTF/tree/v0.9.2) · [Extracción](scripts/news_font_16.py) |
 | DejaVu Sans Mono | fuente UI sin modificar | DejaVu Fonts License | [DejaVu Fonts](https://dejavu-fonts.github.io/License.html) |
 
 El texto GPL-2.0 completo se distribuye en `LICENSE`. Los scripts de conversión y

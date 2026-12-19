@@ -1,5 +1,7 @@
 //! Cola de noticias al estilo `OpenTTD` (`AddNewsItem`, ticker / periódico).
 
+mod arrival;
+pub(crate) use arrival::first_arrival;
 mod calendar;
 mod formatting;
 mod queue;

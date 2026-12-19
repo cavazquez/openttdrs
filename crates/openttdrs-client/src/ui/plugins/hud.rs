@@ -23,6 +23,7 @@ pub(crate) struct HudUiPlugin;
 
 impl Plugin for HudUiPlugin {
     fn build(&self, app: &mut App) {
+        crate::ui::statusbar::newspaper::install(app);
         app.init_resource::<NewsUiState>()
             .init_resource::<NewsHistoryState>()
             .init_resource::<crate::news_prefs::NewsDisplayPrefs>()

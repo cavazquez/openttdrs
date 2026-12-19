@@ -386,7 +386,9 @@ fn train_smoke_to_emit_with_engine_and_random_with_spec(
     if vehicle.kind != VehicleKind::Train
         || !head.allows_visual_effect(amount)
         || !vehicle_has_power_on_current_rail(map, vehicle, engine, rail_type_props)
-        || !vehicle.depot_leave_cleared
+        // The departure gate resets as soon as the train reaches open
+        // track. A cleared gate only has meaning on a depot tile.
+        || openttdrs_core::vehicle_is_in_depot(map, vehicle)
         || openttdrs_core::vehicle_hidden_from_view(map, vehicle, vehicle.pos, vehicle.progress)
     {
         return None;
@@ -2736,6 +2738,21 @@ mod tests {
         vehicle.set_station_orders(vec![vehicle.pos]);
         assert!(map.set_kind(vehicle.pos, TileKind::Station).is_ok());
         assert!(train_smoke_to_emit(&map, &mut vehicle, 0, 2).is_none());
+    }
+
+    #[test]
+    fn steam_resumes_on_track_after_the_departure_gate_resets() {
+        let mut map = Map::new_flat(4, 4, 0);
+        let mut train = running_train(ENGINE_TRAIN_KIRBY);
+        train.depot_leave_cleared = false;
+        train.newgrf_tick_counter = 0;
+        assert!(map.set_kind(train.pos, TileKind::RailDepot).is_ok());
+        assert!(train_smoke_to_emit(&map, &mut train, 0, 2).is_none());
+        assert!(map.set_kind(train.pos, TileKind::Rail).is_ok());
+        assert_eq!(
+            train_smoke_to_emit(&map, &mut train, 0, 2),
+            Some(TrainSmokeSet::Steam)
+        );
     }
 
     #[test]

@@ -186,7 +186,8 @@ pub(crate) fn apply_remap_map_visuals(
     let show_competitor_labels = prefs.show_competitor_labels;
 
     if use_incremental {
-        let needed = chunks_in_bounds(spawn_bounds);
+        let mut needed = chunks_in_bounds(spawn_bounds);
+        needed.extend(&pending.paper_chunks);
         // Solo refrescar chunks dirty que siguen en el viewport (no todo el área visible).
         refresh_chunks.retain(|c| needed.contains(c));
         let plan = loaded_chunks.plan_incremental_remap(&needed, &refresh_chunks);
@@ -362,6 +363,11 @@ pub(crate) fn apply_remap_map_visuals(
             newgrf_sprites.action5.as_mut(),
         );
         loaded_chunks.set_spawn_bounds(spawn_bounds, mw, mh);
+        // Full rebuilds draw the primary rectangle first. Pick up remote
+        // news tiles on the next incremental pass, never the gap in between.
+        if overview_stride.is_none() && !pending.paper_chunks.is_empty() {
+            pending.request_incremental();
+        }
     }
 
     if do_sync_camera {

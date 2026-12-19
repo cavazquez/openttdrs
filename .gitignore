@@ -32,6 +32,7 @@ target-agent
 !/assets/shaders/
 /assets/shaders/*
 !/assets/shaders/rail_glass_post_process.wesl
+!/assets/shaders/newspaper.wesl
 !/assets/sounds/
 /assets/sounds/*
 !/assets/sounds/*.wav

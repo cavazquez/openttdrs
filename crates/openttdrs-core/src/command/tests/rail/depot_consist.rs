@@ -1222,3 +1222,69 @@ fn build_road_vehicle_at_depot_rejects_other_company_depot() {
     assert_eq!(result, Err(CommandError::TileNotOwned));
     assert!(s.vehicles.is_empty(), "no debe crear vehículo");
 }
+
+#[test]
+fn depot_under_bridge_keeps_span_and_requires_three_levels_above_highest_corner() {
+    use crate::command::command_would_fail;
+    use crate::{BridgeType, bridge_height_over_tile};
+
+    let cases = include_str!("../../../../tests/fixtures/parity/depot_16_0.tsv");
+    for row in cases.lines().skip(1) {
+        let [highest, height, accepted]: [u8; 3] = row
+            .split_whitespace()
+            .map(|n| n.parse().unwrap())
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap();
+        let clearance = height - 1;
+        let raised_corner = highest > 1;
+        let allowed = accepted != 0;
+        let mut state = GameState::new(12, 12);
+        let c = TileCoord::new;
+        let depot = c(5, 5);
+        let entrance = c(4, 5);
+        let ends = [c(5, 1), c(5, 9)];
+        apply_command(&mut state, &Command::PlaceRail(entrance)).unwrap();
+        for end in ends {
+            for x in end.x..=end.x + 1 {
+                for y in end.y..=end.y + 1 {
+                    state.map.set_height(c(x, y), clearance).unwrap();
+                }
+            }
+        }
+        apply_command(
+            &mut state,
+            &Command::PlaceRoadBridge(ends[0], ends[1], BridgeType::Wooden),
+        )
+        .unwrap();
+        if raised_corner {
+            state.map.set_height(c(6, 6), 2).unwrap();
+        }
+        let deck = Some(clearance + 1);
+        assert_eq!(bridge_height_over_tile(&state.map, depot), deck);
+        let before = [ends[0], ends[1], entrance, depot].map(|p| state.map.get(p).unwrap());
+        let money = state.economy.money;
+        let cmd = Command::PlaceRailDepotDir(depot, 0);
+        let error = (!allowed).then_some(CommandError::BridgeTooLowForRailDepot);
+        assert_eq!(command_would_fail(&state, &cmd), error);
+        assert_eq!(
+            command_would_fail(&state, &Command::PlaceRailDepot(depot)),
+            error
+        );
+        assert_eq!(apply_command(&mut state, &cmd).err(), error);
+        if allowed {
+            assert_eq!(state.map.get_kind(depot), Some(TileKind::RailDepot));
+            assert_eq!(state.depots.len(), 1);
+            assert!(state.economy.money < money);
+        } else {
+            assert_eq!(state.economy.money, money);
+            assert!(state.depots.is_empty());
+            assert_eq!(state.map.get(depot), Some(before[3]));
+            assert_eq!(state.map.get(entrance), Some(before[2]));
+        }
+        assert_eq!(bridge_height_over_tile(&state.map, depot), deck);
+        for (end, old) in ends.into_iter().zip(before) {
+            assert_eq!(state.map.get(end), Some(old));
+        }
+    }
+}

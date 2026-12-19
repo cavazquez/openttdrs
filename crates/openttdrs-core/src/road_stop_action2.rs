@@ -324,6 +324,8 @@ fn action2_eval_ctx_for_road_stop_tile_impl(
         populate_road_stop_parent_scope(
             &mut ctx,
             resolution.world,
+            map,
+            stations,
             station.town_id,
             coord,
             spec.grfid,
@@ -366,6 +368,8 @@ fn action2_eval_ctx_for_road_stop_tile_impl(
 fn populate_road_stop_parent_scope(
     ctx: &mut Action2EvalCtx,
     world: Option<RoadStopWorldContext<'_>>,
+    map: &Map,
+    stations: &[Station],
     station_town_id: Option<u32>,
     coord: TileCoord,
     grfid: u32,
@@ -375,6 +379,10 @@ fn populate_road_stop_parent_scope(
     };
     if let Some(town) = road_stop_town(world.towns, station_town_id, coord) {
         town.copy_newgrf_parent_scope(grfid, ctx);
+        ctx.parent_vars.insert(
+            0x43,
+            crate::town::newgrf_nearby_station_count(map, town, stations),
+        );
     }
 }
 
@@ -1010,6 +1018,64 @@ mod tests {
         assert_eq!(ctx.parent_vars.get(&0x41), Some(&7));
         assert_eq!(ctx.parent_vars.get(&0x82), Some(&65_535));
         assert_eq!(ctx.parent_persistent_registers.get(&4), Some(&0xAABB_CCDD));
+    }
+
+    #[test]
+    fn parent_43_counts_catchments_including_unserved_stations_not_road_type() {
+        let mut map = Map::new_flat(32, 32, 0);
+        let c = TileCoord::new;
+        let town = Town {
+            id: 257,
+            pos: c(12, 12),
+            ..Town::default()
+        };
+        let mut stops = [c(9, 12), c(15, 12), c(16, 12)].map(|pos| {
+            map.set_tile(pos, road_stop_tile(4, 3 << 3)).unwrap();
+            let mut st = Station::new_with_kind(pos, StopKind::BusStop);
+            st.town_id = Some(257);
+            st.road_stop_spec = Some(7);
+            st
+        });
+        stops[0].time_since_load = 255;
+        stops[0].time_since_unload = 255;
+        stops[1].time_since_load = 0;
+        let catalog = [road_stop_spec(7, 1, 0, None)];
+        let resolve = |map: &Map, stations: &[Station]| {
+            let ctx = action2_eval_ctx_for_road_stop_tile_with_catalog_and_world(
+                map,
+                stations,
+                &catalog,
+                RoadStopWorldContext {
+                    towns: std::slice::from_ref(&town),
+                    companies: &[],
+                    industries: &[],
+                    road_type_catalog: &[],
+                    cargo_spec_catalog: &[],
+                },
+                c(9, 12),
+                0,
+                Climate::Temperate,
+            );
+            assert_eq!(ctx.vars.get(&0x43), Some(&0));
+            ctx.parent_vars[&0x43]
+        };
+        for pos in [c(12, 12), c(12, 13)] {
+            map.set_completed_house(pos, 1, 0).unwrap();
+            map.set_house_town_id(pos, 257).unwrap();
+        }
+        let expected: u32 = include_str!("../tests/fixtures/parity/town_16_0.tsv")
+            .lines()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(resolve(&map, &stops), expected);
+        assert_eq!(resolve(&map, &stops), 2);
+        stops[2].joined_tiles.push(c(15, 14));
+        assert_eq!(resolve(&map, &stops), 3);
+        map.set_house_town_id(c(12, 12), 1).unwrap();
+        map.set_kind(c(12, 13), TileKind::Grass).unwrap();
+        assert_eq!(resolve(&map, &stops), 0);
     }
 
     #[test]

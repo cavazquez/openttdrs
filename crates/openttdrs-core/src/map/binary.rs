@@ -271,6 +271,7 @@ impl Map {
             terminal_topology_revision: 0,
             mutation_revision: 0,
             navigation_revision: 0,
+            nearby_towns: std::sync::RwLock::default(),
         })
     }
 

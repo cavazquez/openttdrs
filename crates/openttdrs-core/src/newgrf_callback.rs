@@ -962,13 +962,9 @@ pub fn resolve_vehicle_colour_mapping_callback_with_ctx(
 }
 
 fn vehicle_colour_mapping_callback_enabled(engine: &EngineDef) -> bool {
-    if engine.newgrf_grfid == 0
+    !(engine.newgrf_grfid == 0
         || engine.vehicle_callback_mask & (1 << 6) == 0
-        || engine.newgrf_runtime.is_none()
-    {
-        return false;
-    }
-    true
+        || engine.newgrf_runtime.is_none())
 }
 
 fn decode_vehicle_colour_mapping_result(result: u16) -> Option<VehicleColourMapping> {

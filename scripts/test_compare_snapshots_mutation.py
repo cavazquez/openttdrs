@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,9 @@ def main() -> int:
             [
                 "cargo",
                 "run",
+                "--locked",
+                "--profile",
+                os.environ.get("CARGO_PROFILE", "dev"),
                 "-q",
                 "-p",
                 "openttdrs-core",

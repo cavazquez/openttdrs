@@ -30,7 +30,7 @@ def main() -> int:
         "workflow_dispatch:",
         "actions/checkout@v7",
         "./.github/composite/sccache",
-        "FUZZ_TOOLCHAIN: nightly-2026-07-31",
+        "FUZZ_TOOLCHAIN: nightly-2026-12-19",
         "CARGO_FUZZ_VERSION: 0.13.2",
         'rustup toolchain install "${FUZZ_TOOLCHAIN}" --profile minimal',
         'cargo +"${FUZZ_TOOLCHAIN}" install cargo-fuzz --version "${CARGO_FUZZ_VERSION}" --locked',

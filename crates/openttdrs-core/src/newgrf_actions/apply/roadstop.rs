@@ -103,8 +103,7 @@ pub fn apply_newgrf_roadstops(state: &mut GameState, search_dirs: &[&Path]) {
             let local_id = u8::try_from(local_idx).unwrap_or(0);
             let views = gfx
                 .views_for_local_id(local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let newgrf_runtime = if gfx.needs_runtime_resolve() || gfx.has_tile_layouts() {
                 Some(Box::new(gfx.clone()))
             } else {

@@ -135,8 +135,7 @@ pub fn apply_newgrf_stations(state: &mut GameState, search_dirs: &[&Path]) {
                 };
                 let views = gfx
                     .views_for_local_id_u16(local_id)
-                    .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                    .unwrap_or_default();
+                    .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
                 let preview = views.first().cloned();
                 let newgrf_runtime = if gfx.needs_runtime_resolve()
                     || gfx.has_tile_layouts()

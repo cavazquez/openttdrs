@@ -47,8 +47,7 @@ pub fn apply_newgrf_airport_tiles(state: &mut GameState, search_dirs: &[&Path]) 
             };
             let views = gfx
                 .views_for_local_id(meta.local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let preview = views.first().cloned();
             // Los AirportTiles estáticos pueden publicar solamente un
             // `TileLayoutSpriteGroup`: no necesitan una rama Action2
@@ -205,16 +204,14 @@ pub fn apply_newgrf_airports(state: &mut GameState, search_dirs: &[&Path]) {
             }
             let views = gfx
                 .views_for_local_id(meta.local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let purchase_views = gfx
                 .views_for_specific_ctx(
                     meta.local_id,
                     AIRPORT_ACTION3_PURCHASE,
                     &mut Action2EvalCtx::default(),
                 )
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let newgrf_runtime = (gfx.needs_runtime_resolve() || gfx.has_tile_layouts())
                 .then(|| Box::new(gfx.clone()));
             catalog.push(NewgrfAirportSpecDef {

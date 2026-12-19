@@ -167,17 +167,15 @@ pub(crate) fn indy_pairs(chunks: &[RawChunk]) -> Vec<(u16, u8)> {
     };
     match indy.ch_type {
         CH_ARRAY => indy_pairs_from_array(&indy.body),
-        CH_TABLE => parse_table_chunk(&indy.body, false)
-            .map(|rows| {
-                rows.iter()
-                    .filter_map(|(idx, record)| {
-                        let ty = record_get(record, "type").and_then(SlValue::as_u64)?;
-                        #[allow(clippy::cast_possible_truncation)]
-                        Some((*idx as u16, ty as u8))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        CH_TABLE => parse_table_chunk(&indy.body, false).map_or_default(|rows| {
+            rows.iter()
+                .filter_map(|(idx, record)| {
+                    let ty = record_get(record, "type").and_then(SlValue::as_u64)?;
+                    #[allow(clippy::cast_possible_truncation)]
+                    Some((*idx as u16, ty as u8))
+                })
+                .collect()
+        }),
         _ => Vec::new(),
     }
 }
@@ -216,17 +214,15 @@ fn objs_types(chunks: &[RawChunk]) -> Vec<(u32, u16)> {
     if objs.ch_type != CH_TABLE {
         return Vec::new();
     }
-    parse_table_chunk(&objs.body, false)
-        .map(|rows| {
-            rows.iter()
-                .filter_map(|(object_id, record)| {
-                    let ty = record_get(record, "type").and_then(SlValue::as_u64)?;
-                    let ty = u16::try_from(ty).ok()?;
-                    (ty != u16::MAX).then_some((*object_id, ty))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    parse_table_chunk(&objs.body, false).map_or_default(|rows| {
+        rows.iter()
+            .filter_map(|(object_id, record)| {
+                let ty = record_get(record, "type").and_then(SlValue::as_u64)?;
+                let ty = u16::try_from(ty).ok()?;
+                (ty != u16::MAX).then_some((*object_id, ty))
+            })
+            .collect()
+    })
 }
 
 /// m8 LE; en saves < 348 el `HouseID` vive en M3HI/M3LO (`afterload.cpp`).

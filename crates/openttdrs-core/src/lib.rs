@@ -4,6 +4,9 @@
 
 #![warn(clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
+// Clippy 1.100 suggests zero-length arrays with inaccessible type paths for
+// these assertions. Keep is_empty() in tests, including for private types.
+#![cfg_attr(test, allow(clippy::assert_is_empty))]
 
 pub mod ai;
 pub mod aircraft_crash;

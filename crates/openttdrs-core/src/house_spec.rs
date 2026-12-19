@@ -12,7 +12,7 @@ use crate::sav::house_population_generated::{
     HOUSE_MAIL_GENERATION, HOUSE_MAX_YEAR, HOUSE_MAX_YEAR_OF, HOUSE_MIN_YEAR, HOUSE_MINIMUM_LIFE,
     HOUSE_POPULATION, HOUSE_PROBABILITY, HOUSE_SIZE_1X1, HOUSE_SPEC_COUNT,
 };
-use crate::town::{HouseZone, NUM_HOUSE_ZONES, Town, TownLayout};
+use crate::town::{HouseZone, Town, TownLayout};
 use crate::world_gen::{Climate, DEF_SNOW_LINE_HEIGHT};
 
 /// Número de `HouseID` vanilla.
@@ -1077,8 +1077,7 @@ pub fn get_town_radius_group(town: &Town, tile: TileCoord) -> HouseZone {
         return HouseZone::TownCentre;
     }
     let mut smallest = HouseZone::TownEdge;
-    for i in 0..NUM_HOUSE_ZONES {
-        let radius = town.squared_town_zone_radius[i];
+    for (i, &radius) in town.squared_town_zone_radius.iter().enumerate() {
         if radius > 0 && dist < radius {
             // HouseZone valores 0..4 coinciden con el índice de radio.
             if let Some(zone) = HouseZone::from_zone_index(i) {

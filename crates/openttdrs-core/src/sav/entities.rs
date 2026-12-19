@@ -3409,9 +3409,7 @@ mod tests {
                 continue;
             };
             let orders_ref = record_get(common, "orders").and_then(SlValue::as_u64);
-            let orders = orders_ref
-                .map(|r| order_import.orders_for_vehicle_ref(r))
-                .unwrap_or_default();
+            let orders = orders_ref.map_or_default(|r| order_import.orders_for_vehicle_ref(r));
             if orders.len() == 2 {
                 primary += 1;
                 let fta_pos = record_get(sub, "pos").and_then(SlValue::as_u64);

@@ -60,8 +60,7 @@ pub fn apply_newgrf_cargoes(state: &mut GameState, search_dirs: &[&Path]) {
             };
             let views = gfx
                 .views_for_local_id(meta.local_id)
-                .map(<[crate::newgrf_sprites::DecodedSprite]>::to_vec)
-                .unwrap_or_default();
+                .map_or_default(<[crate::newgrf_sprites::DecodedSprite]>::to_vec);
             let def = CargoSpecDef {
                 local_id: meta.local_id,
                 id,

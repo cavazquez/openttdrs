@@ -461,8 +461,7 @@ fn advance_industry_tile_randomisation_from_visits_with_catalog_inner(
         let neighbor_params = spec
             .newgrf_runtime
             .as_deref()
-            .map(crate::newgrf_callback::requested_industry_tile_scope_vars)
-            .unwrap_or_default();
+            .map_or_default(crate::newgrf_callback::requested_industry_tile_scope_vars);
         let mut ctx = crate::map::industry_action2::action2_eval_ctx_for_industry_tile_with_world_and_cargo_catalog(
             map,
             coord,

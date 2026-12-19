@@ -2774,8 +2774,8 @@ pub fn parse_action0_roadstop_meta(payload: &[u8]) -> Option<ParsedRoadStopMeta>
                     }
                     let height = payload[i];
                     i += 1;
-                    if layout < crate::road_stop_spec::ROADSTOP_LAYOUT_COUNT {
-                        meta.bridgeable_info[layout].min_height = height;
+                    if let Some(info) = meta.bridgeable_info.get_mut(layout) {
+                        info.min_height = height;
                     }
                 }
             }
@@ -2789,8 +2789,8 @@ pub fn parse_action0_roadstop_meta(payload: &[u8]) -> Option<ParsedRoadStopMeta>
                     }
                     let pillars = payload[i];
                     i += 1;
-                    if layout < crate::road_stop_spec::ROADSTOP_LAYOUT_COUNT {
-                        meta.bridgeable_info[layout].disallowed_pillars = pillars;
+                    if let Some(info) = meta.bridgeable_info.get_mut(layout) {
+                        info.disallowed_pillars = pillars;
                     }
                 }
             }

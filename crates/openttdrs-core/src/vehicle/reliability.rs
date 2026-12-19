@@ -656,11 +656,10 @@ pub(crate) fn process_vehicle_economy_day(state: &mut crate::GameState) {
 pub(crate) fn update_vehicle_servicing_flags(state: &mut crate::GameState) {
     let tick = state.tick.get();
     let len = state.vehicles.len();
-    for i in 0..len {
-        if state.vehicles[i].prev_unit.is_some() {
-            continue;
+    for vehicle in &mut state.vehicles {
+        if vehicle.prev_unit.is_none() {
+            vehicle.sim_tick = tick;
         }
-        state.vehicles[i].sim_tick = tick;
     }
     for i in 0..len {
         if state.vehicles[i].prev_unit.is_some() {

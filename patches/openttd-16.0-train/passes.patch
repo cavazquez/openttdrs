@@ -1,0 +1,35 @@
+diff --git a/src/train_cmd.cpp b/src/train_cmd.cpp
+index 389fe06..2433e58 100644
+--- a/src/train_cmd.cpp
++++ b/src/train_cmd.cpp
+@@ -52,0 +53,20 @@
++static void TraceTrainPass(Train *head, unsigned pass)
++{
++    const char *out = std::getenv("OPENTTDRS_TRAIN_PASSES");
++    if (out == nullptr) return;
++    FILE *file = std::fopen(out, "a");
++    if (file == nullptr) return;
++    Train *front = head->GetMovingFront();
++    std::fprintf(file, "%u %u %u %u %u %u", pass, unsigned(head->progress), unsigned(head->cur_speed), unsigned(head->subspeed), unsigned(front->index.base()), unsigned(front->GetMovingDirection()));
++    for (Train *u = head; u; u = u->Next()) {
++        std::fprintf(file, " %u %d %d %u", unsigned(u->index.base()), int(u->x_pos), int(u->y_pos), unsigned(u->direction));
++    }
++    std::fprintf(file, " |");
++    for (uint y = 0; y < Map::SizeY(); ++y) for (uint x = 0; x < Map::SizeX(); ++x) {
++        auto bits = GetReservedTrackbits(TileXY(x, y));
++        if (bits.Any()) std::fprintf(file, " %u,%u,%u", x, y, unsigned(bits.base()));
++    }
++    std::fprintf(file, "\n");
++    std::fclose(file);
++}
++
+@@ -4213,3 +4233,6 @@ bool Train::Tick()
+-		if (!TrainLocoHandler(this, false)) return false;
+-
+-		return TrainLocoHandler(this, true);
++        TraceTrainPass(this, 0);
++        if (!TrainLocoHandler(this, false)) return false;
++        TraceTrainPass(this, 1);
++        if (!TrainLocoHandler(this, true)) return false;
++        TraceTrainPass(this, 2);
++        return true;

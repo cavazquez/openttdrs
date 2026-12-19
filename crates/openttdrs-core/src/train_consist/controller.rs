@@ -151,11 +151,109 @@ pub fn propagate_consist_unit_poses_with_map_indexed(
     }
 }
 
-/// Invierte en reposo la orientación de todo el consist de forma atómica.
-///
-/// Las unidades intercambian sus poses de extremo a extremo y todas invierten
-/// su rumbo en el mismo tick. Así la locomotora queda en el nuevo frente antes
-/// de volver a moverse y nunca avanza a través de sus propios vagones.
+/// La cabeza lógica conserva órdenes y reservas. Sólo si el extremo trasero
+/// puede conducir se invierte el sentido de marcha sin girar las unidades.
+fn select_driving_end(
+    vehicles: &mut [Vehicle],
+    slots: &[usize],
+    catalog: &[crate::engine::EngineDef],
+) {
+    let [head, .., tail] = slots else { return };
+    let can_lead = |unit: &Vehicle| {
+        unit.engine_id
+            .and_then(|id| {
+                catalog
+                    .iter()
+                    .find(|engine| engine.id == id)
+                    .or_else(|| crate::engine::engine_by_id(id))
+            })
+            .is_some_and(|engine| engine.is_train_engine() || engine.extra_flags & (1 << 4) != 0)
+    };
+    if vehicles[*head].train_driving_backwards()
+        || vehicles[*tail].other_multiheaded_part.is_some()
+        || can_lead(&vehicles[*tail])
+        || (vehicles[*tail].newgrf_articulated
+            && slots
+                .iter()
+                .rev()
+                .map(|&slot| &vehicles[slot])
+                .find(|unit| !unit.newgrf_articulated)
+                .is_some_and(can_lead))
+    {
+        vehicles[*head].vehicle_flags ^= Vehicle::DRIVING_BACKWARDS;
+    }
+}
+
+/// Conversión reversible entre poses de dibujo (ID físico) y de simulación
+/// (orden de marcha). No se intercambian IDs, carga, motores ni órdenes.
+fn reverse_poses(vehicles: &mut [Vehicle], slots: &[usize]) {
+    let read_pose = |unit: &Vehicle| {
+        (
+            unit.pos,
+            unit.rail_pixel,
+            unit.direction,
+            unit.curve_prev_direction,
+            unit.z_pos,
+        )
+    };
+    for (&a, &b) in slots
+        .iter()
+        .zip(slots.iter().rev())
+        .take(slots.len().div_ceil(2))
+    {
+        let front = read_pose(&vehicles[a]);
+        let rear = read_pose(&vehicles[b]);
+        for (slot, (pos, pixel, enter, exit, z)) in [(a, rear), (b, front)] {
+            let unit = &mut vehicles[slot];
+            unit.pos = pos;
+            unit.z_pos = z;
+            unit.direction = reverse_direction(exit);
+            unit.curve_prev_direction = reverse_direction(enter);
+            unit.rail_pixel = 15_u8.saturating_sub(pixel);
+        }
+    }
+}
+
+pub(crate) fn orient_backing_trains(
+    vehicles: &mut [Vehicle],
+    fleet: &crate::fleet_index::FleetIndex,
+) {
+    for i in 0..vehicles.len() {
+        let head = &vehicles[i];
+        if head.train_driving_backwards() && head.is_consist_head() && head.next_unit.is_some() {
+            let slots: Vec<_> = fleet
+                .consist(head.id)
+                .iter()
+                .filter_map(|&id| fleet.slot(id))
+                .collect();
+            reverse_poses(vehicles, &slots);
+        }
+    }
+}
+
+pub(crate) fn reverse_by_command(
+    vehicles: &mut [Vehicle],
+    head: usize,
+    catalog: &[crate::engine::EngineDef],
+) {
+    let slots: Vec<_> = consist_unit_ids(vehicles, vehicles[head].id)
+        .into_iter()
+        .filter_map(|id| vehicles.iter().position(|unit| unit.id == id))
+        .collect();
+    if slots.len() < 2 {
+        vehicles[head].reverse_heading();
+        return;
+    }
+    let was_backing = vehicles[head].train_driving_backwards();
+    select_driving_end(vehicles, &slots, catalog);
+    if was_backing == vehicles[head].train_driving_backwards() {
+        reverse_poses(vehicles, &slots);
+    }
+    vehicles[head].rail_tile_history.clear();
+    vehicles[head].train_flags ^= 1 << 7;
+}
+
+/// Invierte en reposo el sentido de marcha de la formación.
 pub fn reverse_consist_at_stop(vehicles: &mut [Vehicle], head_id: u32, _map: &Map) -> bool {
     let ids = consist_unit_ids(vehicles, head_id);
     let Some(head_index) = vehicles.iter().position(|v| v.id == head_id) else {
@@ -165,7 +263,14 @@ pub fn reverse_consist_at_stop(vehicles: &mut [Vehicle], head_id: u32, _map: &Ma
         .iter()
         .filter_map(|&id| vehicles.iter().position(|v| v.id == id))
         .collect();
-    reverse_consist_at_stop_slots(vehicles, head_index, &slots)
+    if vehicles[head_index].train_driving_backwards() {
+        reverse_poses(vehicles, &slots);
+    }
+    let reversed = reverse_consist_at_stop_slots(vehicles, head_index, &slots, &[]);
+    if vehicles[head_index].train_driving_backwards() {
+        reverse_poses(vehicles, &slots);
+    }
+    reversed
 }
 
 /// Variante de [`reverse_consist_at_stop`] para el loop de simulación: usa la
@@ -175,6 +280,7 @@ pub fn reverse_consist_at_stop_indexed(
     fleet: &crate::fleet_index::FleetIndex,
     head_id: u32,
     _map: &Map,
+    catalog: &[crate::engine::EngineDef],
 ) -> bool {
     let Some(head_index) = fleet.slot(head_id) else {
         return false;
@@ -184,69 +290,35 @@ pub fn reverse_consist_at_stop_indexed(
         .iter()
         .filter_map(|&id| fleet.slot(id))
         .collect();
-    reverse_consist_at_stop_slots(vehicles, head_index, &slots)
+    reverse_consist_at_stop_slots(vehicles, head_index, &slots, catalog)
 }
 
-/// Completa el intercambio físico de una formación después de que la cabeza
-/// haya detectado un extremo de vía dentro de `Vehicle::step`.
-///
-/// `TrainLocoHandler` nativo invierte la cabeza y cambia las poses de toda la
-/// cadena antes de consumir el remanente del mismo handler. El movimiento de
-/// una unidad se ejecuta con `&mut Vehicle`, por lo que el loop de simulación
-/// termina el intercambio justo después de ese handler y antes de propagar
-/// las poses derivadas. La cabeza ya conserva velocidad, `progress` y rumbo
-/// invertido; aquí sólo se coloca en la pose física del antiguo último vagón.
+/// Al detectar un extremo, el handler ya invirtió la cabeza aislada.
+/// Reponer su pose de entrada antes de invertir toda la cadena a la vez.
 pub(crate) fn finish_line_end_reverse_indexed(
     vehicles: &mut [Vehicle],
     fleet: &crate::fleet_index::FleetIndex,
     head_id: u32,
-) -> bool {
-    let slots: Vec<usize> = fleet
+    catalog: &[crate::engine::EngineDef],
+    old_pixel: u8,
+) {
+    let slots: Vec<_> = fleet
         .consist(head_id)
         .iter()
         .filter_map(|&id| fleet.slot(id))
         .collect();
-    let Some(&head_slot) = slots.first() else {
-        return false;
-    };
-    let Some(&tail_slot) = slots.last() else {
-        return false;
-    };
-    let Some(tail) = vehicles.get(tail_slot) else {
-        return false;
-    };
-    let tail_pose = (
-        tail.pos,
-        tail.rail_pixel,
-        tail.direction,
-        tail.curve_prev_direction,
-        tail.z_pos,
-    );
-    let Some(head) = vehicles.get_mut(head_slot) else {
-        return false;
-    };
-
-    // `ReverseTrainSwapVeh` intercambia la posición continua del último
-    // vehículo y `UpdateStatusAfterSwap` vuelve a calcular su pixel con el
-    // rumbo opuesto. La convención de movimiento conserva el borde como
-    // `16 - pixel`, igual que `reverse_at_line_end` para la cabeza original.
-    head.pos = tail_pose.0;
-    let tail_pixel = tail_pose.1.min(16);
-    head.rail_pixel = if tail_pixel == 15 {
-        0
-    } else {
-        16_u8.saturating_sub(tail_pixel)
-    };
-    head.direction = reverse_direction(tail_pose.2);
-    head.curve_prev_direction = reverse_direction(tail_pose.3);
-    head.z_pos = tail_pose.4;
-    true
+    let Some(&head) = slots.first() else { return };
+    vehicles[head].direction = reverse_direction(vehicles[head].direction);
+    vehicles[head].rail_pixel = old_pixel;
+    select_driving_end(vehicles, &slots, catalog);
+    reverse_poses(vehicles, &slots);
 }
 
 fn reverse_consist_at_stop_slots(
     vehicles: &mut [Vehicle],
     head_index: usize,
     slots: &[usize],
+    catalog: &[crate::engine::EngineDef],
 ) -> bool {
     let head = &vehicles[head_index];
     if head.kind != VehicleKind::Train || !head.is_consist_head() || head.cur_speed != 0 {
@@ -261,36 +333,10 @@ fn reverse_consist_at_stop_slots(
     }
     let original_path = head.path.clone();
 
-    let poses: Vec<_> = slots
-        .iter()
-        .filter_map(|&slot| {
-            vehicles.get(slot).map(|unit| {
-                (
-                    unit.pos,
-                    unit.rail_pixel,
-                    unit.direction,
-                    unit.curve_prev_direction,
-                    unit.z_pos,
-                )
-            })
-        })
-        .collect();
-    if poses.len() != slots.len() {
-        return false;
-    }
-
-    for (index, &slot) in slots.iter().enumerate() {
-        let Some(unit) = vehicles.get_mut(slot) else {
-            continue;
-        };
-        let (pos, rail_pixel, old_enter, old_exit, z_pos) = poses[poses.len() - 1 - index];
-        // Recorrer una pieza al revés intercambia entrada/salida además de
-        // invertir ambos rumbos.
-        unit.pos = pos;
-        unit.z_pos = z_pos;
-        unit.direction = reverse_direction(old_exit);
-        unit.curve_prev_direction = reverse_direction(old_enter);
-        unit.rail_pixel = 15_u8.saturating_sub(rail_pixel.min(15));
+    select_driving_end(vehicles, slots, catalog);
+    reverse_poses(vehicles, slots);
+    for &slot in slots {
+        let unit = &mut vehicles[slot];
         // `ReverseTrainSwapVeh` no resetea `progress`: la unidad conserva la
         // distancia sobrante del handler que acaba de invertirla. En
         // particular, una llegada a estación puede terminar con progress=15
@@ -350,6 +396,7 @@ mod tests {
         middle.prev_unit = Some(1);
         middle.next_unit = Some(3);
         let mut tail = train_unit(3, 8, 12);
+        tail.engine_id = Some(crate::engine::ENGINE_WAGON_GOODS);
         tail.prev_unit = Some(2);
         let mut vehicles = vec![head, middle, tail];
 

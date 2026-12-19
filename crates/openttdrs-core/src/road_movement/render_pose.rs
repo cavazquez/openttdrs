@@ -152,6 +152,9 @@ fn train_route_on_tile(
     pose: VehiclePose,
 ) -> (VehicleDirection, Option<u8>) {
     let (enter, outbound) = pose.train_route.unwrap_or_else(|| {
+        if v.train_driving_backwards() {
+            return (v.direction, v.curve_prev_direction);
+        }
         let previous = train_previous_tile_at(v, pose);
         let next = movement_target_at(v, pose.pos, pose.path_index);
         let enter = previous.map_or(v.direction, |prev| {

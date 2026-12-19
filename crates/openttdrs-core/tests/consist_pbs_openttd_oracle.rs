@@ -353,7 +353,7 @@ fn oracle_trace_declares_schema_v2_with_units() {
 }
 
 #[test]
-fn rust_matches_openttd_consist_oracle_for_five_hundred_ticks() {
+fn historical_15_3_consist_matches_until_first_16_0_line_end() {
     let oracle = load_oracle();
     let raw = std::fs::read(fixture_path("train_consist_2wagon_pbs_15_3.sav")).expect("fixture");
     let sav = sav::load(&raw).expect("load");
@@ -417,8 +417,16 @@ fn rust_matches_openttd_consist_oracle_for_five_hundred_ticks() {
     };
 
     assert_frame(&state, &oracle[1], "initial");
-    for (i, row) in oracle.iter().enumerate().skip(2) {
+    // La traza 15.3 diverge por primera vez en el paso 146. La prueba
+    // train_passes_match_all_reservations_including_platform_for_500_ticks
+    // verifica los 500 pasos completos con el binario 16.0 y el mismo SAV.
+    for (i, row) in oracle.iter().enumerate().take(147).skip(2) {
         state.step();
         assert_frame(&state, row, &format!("oracle índice {i}"));
     }
+    state.step();
+    let old = &oracle[147].trains.as_ref().expect("trains")[0];
+    assert_eq!((old.progress, old.direction), (13, 5));
+    let head = &state.vehicles[0];
+    assert_eq!((head.progress, head.direction), (1, 5));
 }

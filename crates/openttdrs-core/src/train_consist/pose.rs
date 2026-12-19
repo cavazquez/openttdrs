@@ -39,6 +39,23 @@ pub fn consist_unit_poses(vehicles: &[Vehicle], head_id: u32) -> Vec<TrainUnitPo
         .iter()
         .filter_map(|id| vehicles.iter().position(|v| v.id == *id))
         .collect();
+    if slots
+        .first()
+        .is_some_and(|&index| vehicles[index].train_driving_backwards())
+    {
+        return slots
+            .iter()
+            .map(|&slot| {
+                let unit = &vehicles[slot];
+                TrainUnitPose {
+                    tile: unit.pos,
+                    rail_pixel: unit.rail_pixel,
+                    direction: unit.direction,
+                    curve_prev_direction: unit.curve_prev_direction,
+                }
+            })
+            .collect();
+    }
     consist_unit_poses_indexed(vehicles, &slots)
 }
 
@@ -107,6 +124,9 @@ pub fn consist_render_poses_indexed(
         .iter()
         .map(|&slot| VehiclePose::from_vehicle(&vehicles[slot]))
         .collect();
+    if head.train_driving_backwards() {
+        return poses;
+    }
     poses[0] = head_pose;
     if head.kind != crate::vehicle::VehicleKind::Train
         || head.cur_speed == 0

@@ -246,13 +246,49 @@ impl super::model::Vehicle {
         engine_catalog: &[crate::engine::EngineDef],
         plane_speed: u8,
     ) {
+        if self.prepare_vehicle_step(map, train_accel, engine_catalog) {
+            if self.kind == super::model::VehicleKind::Train {
+                for pass in 0..2 {
+                    if self.train_pass(map, train_accel, engine_catalog, pass == 1) {
+                        self.rebuild_line_end_reverse_path(map);
+                    }
+                }
+                self.train_station_departure_hold = false;
+            } else {
+                self.step_non_train(map, train_accel, engine_catalog, plane_speed);
+            }
+        }
+    }
+
+    /// Ejecuta uno de los dos pasos de locomotora. La flota debe resolver la
+    /// inversión y su reserva antes de iniciar el siguiente paso.
+    pub(crate) fn train_pass(
+        &mut self,
+        map: Option<&Map>,
+        train_accel: TrainAccelerationModel,
+        engine_catalog: &[crate::engine::EngineDef],
+        second: bool,
+    ) -> bool {
+        let previous_flags = self.train_flags;
+        if !(self.handle_breakdown(self.sim_tick) || second && self.train_station_departure_hold) {
+            self.train_loco_handler(map, train_accel, engine_catalog);
+        }
+        (self.train_flags ^ previous_flags) & (1 << 7) != 0
+    }
+
+    pub(crate) fn prepare_vehicle_step(
+        &mut self,
+        map: Option<&Map>,
+        train_accel: TrainAccelerationModel,
+        engine_catalog: &[crate::engine::EngineDef],
+    ) -> bool {
         // `ShipController` incrementa `Vehicle::tick_counter` incluso cuando
         // el barco está detenido. Debe ejecutarse antes de la salida rápida
         // común: OpenTTD observa ese contador en callbacks y esclusas aun sin
         // movimiento físico.
         if self.kind == super::model::VehicleKind::Ship {
             crate::ship_movement::ship_controller_tick_with_catalog(self, map, engine_catalog);
-            return;
+            return false;
         }
 
         if !self.running {
@@ -260,7 +296,7 @@ impl super::model::Vehicle {
             if self.kind != super::model::VehicleKind::Train {
                 self.progress = 0;
             }
-            return;
+            return false;
         }
 
         self.resolve_conditional_orders();
@@ -272,14 +308,14 @@ impl super::model::Vehicle {
             } else {
                 self.update_movement_speed_with_catalog(map, train_accel, engine_catalog);
             }
-            return;
+            return false;
         }
 
         // Carga/descarga gradual: no mover hasta cerrar la transferencia.
         if self.cargo_transfer_active() {
             self.cur_speed = 0;
             self.hold_station_movement();
-            return;
+            return false;
         }
 
         // Cierra la ventana de carga abierta en la llegada del tick anterior.
@@ -289,35 +325,27 @@ impl super::model::Vehicle {
         // de la parada se decide ahora.
         self.complete_station_load_window_with_catalog(engine_catalog);
 
-        if self.kind == super::model::VehicleKind::Train {
-            if self.cur_speed != 0 && self.needs_train_turnaround() {
-                // Consumir el tick completo en detener la formación. Como el
-                // handler ferroviario corre dos veces, hacerlo dentro de él
-                // permitiría parar en la primera llamada y girar en la segunda.
-                self.cur_speed = 0;
-                self.subspeed = 0;
-                return;
-            }
-            // `Train::Tick` llama `TrainLocoHandler` dos veces por tick de juego.
-            let hold_second_handler = self.train_station_departure_hold;
-            for handler in 0..2 {
-                let previous_train_flags = self.train_flags;
-                let breakdown_stopped = self.handle_breakdown(self.sim_tick);
-                if !(breakdown_stopped || handler == 1 && hold_second_handler) {
-                    self.train_loco_handler(map, train_accel, engine_catalog);
-                }
-                if handler == 0 && ((self.train_flags ^ previous_train_flags) & (1 << 7)) != 0 {
-                    // `ReverseTrainDirection` swaps the consist before the
-                    // second `TrainLocoHandler`; give that handler a path in
-                    // the new direction even though the fleet-level physical
-                    // swap is completed just after `step` returns.
-                    self.rebuild_line_end_reverse_path(map);
-                }
-            }
-            self.train_station_departure_hold = false;
-            return;
+        if self.kind == super::model::VehicleKind::Train
+            && self.cur_speed != 0
+            && self.needs_train_turnaround()
+        {
+            // Consumir el tick completo en detener la formación. Como el
+            // handler ferroviario corre dos veces, hacerlo dentro de él
+            // permitiría parar en la primera llamada y girar en la segunda.
+            self.cur_speed = 0;
+            self.subspeed = 0;
+            return false;
         }
+        true
+    }
 
+    fn step_non_train(
+        &mut self,
+        map: Option<&Map>,
+        train_accel: TrainAccelerationModel,
+        engine_catalog: &[crate::engine::EngineDef],
+        plane_speed: u8,
+    ) {
         if matches!(
             self.kind,
             super::model::VehicleKind::Bus
@@ -541,11 +569,13 @@ impl super::model::Vehicle {
                 let next = map.and_then(|map| self.train_next_tile_without_path(map));
                 if next.is_none() {
                     if self.train_is_near_line_end() {
-                        // `TrainLocoHandler` ya había decidido ejecutar
-                        // `TrainController`: el avance intentado se descuenta
-                        // aun cuando `TrainApproachingLineEnd` invierte, y el
-                        // remanente guardado es `j - adv_spd`.
-                        let remainder = j.saturating_sub(adv_spd);
+                        // En 16.0 TrainCheckIfLineEnds cancela el avance
+                        // pendiente antes de entrar al controlador de la formación.
+                        let remainder = if self.next_unit.is_some() {
+                            0
+                        } else {
+                            j.saturating_sub(adv_spd)
+                        };
                         self.reverse_at_line_end(remainder, false);
                         return;
                     }

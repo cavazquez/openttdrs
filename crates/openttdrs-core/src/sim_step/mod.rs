@@ -234,6 +234,7 @@ pub(crate) fn step(state: &mut GameState) {
     state.ensure_companies();
     sync_vehicle_breakdown_setting(state);
     state.runtime.fleet_index.rebuild(&state.vehicles);
+    crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
     state
         .runtime
         .terminal_spatial_index
@@ -279,6 +280,7 @@ pub(crate) fn step(state: &mut GameState) {
     refresh_road_stop_statuses(state);
     landscape::call_landscape_tick(state, t);
     phase_post_tick(state);
+    crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
 }
 
 /// Igual que el tick principal interno, midiendo cada fase (solo para profiling / bin `sim_profile`).
@@ -291,6 +293,7 @@ pub fn step_profiled(state: &mut GameState) -> TickPhaseTimings {
     state.ensure_companies();
     sync_vehicle_breakdown_setting(state);
     state.runtime.fleet_index.rebuild(&state.vehicles);
+    crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
     state
         .runtime
         .terminal_spatial_index
@@ -387,6 +390,7 @@ pub fn step_profiled(state: &mut GameState) -> TickPhaseTimings {
 
     let p0 = Instant::now();
     phase_post_tick(state);
+    crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
     timings.post_tick_ns = nanos(p0);
     timings.total_ns = nanos(wall0);
 

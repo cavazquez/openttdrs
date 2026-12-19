@@ -37,21 +37,20 @@ convert_track() {
   local sf2="$3"
   local src="${BASE_DIR}/${midi_name}"
   local wav_tmp
-  wav_tmp="$(mktemp /tmp/openttdrs_XXXXXX.wav)"
-
   if [[ ! -f "${src}" ]]; then
-    echo "Aviso: falta ${src}; omito ${ogg_name}" >&2
-    return
+    echo "Falta ${src}" >&2
+    return 1
   fi
+  wav_tmp="$(mktemp /tmp/openttdrs_XXXXXX.wav)"
   if ! fluidsynth -ni -F "${wav_tmp}" -r 44100 -g 0.4 "${sf2}" "${src}" >/dev/null 2>&1; then
     echo "Aviso: fluidsynth falló en ${midi_name}" >&2
     rm -f "${wav_tmp}"
-    return
+    return 1
   fi
   if ! ffmpeg -y -loglevel error -i "${wav_tmp}" -c:a libvorbis -q:a 4 "${OUT_DIR}/${ogg_name}"; then
     echo "Aviso: ffmpeg falló en ${ogg_name}" >&2
     rm -f "${wav_tmp}"
-    return
+    return 1
   fi
   rm -f "${wav_tmp}"
   echo "  ${ogg_name} ← ${midi_name}"
@@ -113,9 +112,9 @@ convert_track ezy_03.ogg say_what_redfarn.mid "${SF2}"
 convert_track ezy_04.ogg be_sharp_bw_redfarn.mid "${SF2}"
 convert_track ezy_05.ogg careless_perc_redfarn.mid "${SF2}"
 convert_track ezy_06.ogg mosey_along_redfarn.mid "${SF2}"
-convert_track ezy_07.ogg city_blues_redfarn.mid "${SF2}"
-convert_track ezy_08.ogg no_work_song_redfarn.mid "${SF2}"
-convert_track ezy_09.ogg slow_neasy_redfarn.mid "${SF2}"
+convert_track ezy_07.ogg slow_neasy_redfarn.mid "${SF2}"
+convert_track ezy_08.ogg city_blues_redfarn.mid "${SF2}"
+convert_track ezy_09.ogg no_work_song_redfarn.mid "${SF2}"
 
 echo ""
 echo "Música en ${OUT_DIR}/:"

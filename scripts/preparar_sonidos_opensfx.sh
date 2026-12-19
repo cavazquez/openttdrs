@@ -12,7 +12,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${OPENSFX_VERSION:-1.0.3}"
 OPENSFX_BASE="${ROOT}/assets/opensfx/opensfx-${VERSION}"
-CAT_FILE="${OPENSFX_BASE}/opensfx.cat"
 WAV_DIR="${OPENSFX_BASE}/src/wav"
 OUT_DIR="${ROOT}/assets/sounds"
 
@@ -30,55 +29,18 @@ SOUND_IDX=(
   72
 )
 
-resolve_catcodec() {
-  if [[ -n "${CATCODEC:-}" && -x "${CATCODEC}" ]]; then
-    echo "${CATCODEC}"
-    return
-  fi
-  if command -v catcodec &>/dev/null; then
-    command -v catcodec
-    return
-  fi
-  local cached="${ROOT}/.downloads/catcodec/build/catcodec"
-  if [[ -x "${cached}" ]]; then
-    echo "${cached}"
-    return
-  fi
-  echo ""
-}
-
-ensure_wav_extracted() {
-  if [[ -f "${WAV_DIR}/osfx_02.wav" && -f "${WAV_DIR}/osfx_20.wav" ]]; then
-    return
-  fi
-  if [[ ! -f "${CAT_FILE}" ]]; then
-    echo "Error: no está ${CAT_FILE}. Ejecutá: ./scripts/descargar_sonidos.sh --opensfx" >&2
-    exit 1
-  fi
-  local codec
-  codec="$(resolve_catcodec)"
-  if [[ -z "${codec}" ]]; then
-    echo "Error: catcodec no encontrado (ver preparar_sonidos_hud.sh)." >&2
-    exit 1
-  fi
-  echo "Decodificando ${CAT_FILE} con ${codec} ..."
-  mkdir -p "${WAV_DIR}"
-  (cd "${OPENSFX_BASE}" && "${codec}" -d opensfx.cat)
-}
-
 copy_osfx() {
   local osfx_idx="$1"
   local dest_name="$2"
   local src="${WAV_DIR}/osfx_$(printf '%02d' "${osfx_idx}").wav"
   if [[ ! -f "${src}" ]]; then
-    echo "Aviso: falta ${src}; omito ${dest_name}" >&2
-    return
+    echo "Falta ${src}" >&2
+    exit 1
   fi
   cp "${src}" "${OUT_DIR}/${dest_name}"
 }
 
 mkdir -p "${OUT_DIR}"
-ensure_wav_extracted
 
 # HUD (idempotente con preparar_sonidos_hud.sh)
 "${ROOT}/scripts/preparar_sonidos_hud.sh"

@@ -55,7 +55,7 @@ struct MusicTrackDef {
 const MUSIC_CATALOG: &[MusicTrackDef] = &[
     MusicTrackDef {
         path: "assets/music/theme.ogg",
-        title: "TT Theme",
+        title: "OpenTTD journey",
         category: TrackCategory::Theme,
     },
     MusicTrackDef {
@@ -65,7 +65,7 @@ const MUSIC_CATALOG: &[MusicTrackDef] = &[
     },
     MusicTrackDef {
         path: "assets/music/old_01.ogg",
-        title: "Song III",
+        title: "Downtown cab ride",
         category: TrackCategory::Old,
     },
     MusicTrackDef {
@@ -85,22 +85,22 @@ const MUSIC_CATALOG: &[MusicTrackDef] = &[
     },
     MusicTrackDef {
         path: "assets/music/old_05.ogg",
-        title: "Song IV",
+        title: "Skydive",
         category: TrackCategory::Old,
     },
     MusicTrackDef {
         path: "assets/music/old_06.ogg",
-        title: "Train Filled with Cash",
+        title: "Train filled with cash",
         category: TrackCategory::Old,
     },
     MusicTrackDef {
         path: "assets/music/old_07.ogg",
-        title: "Flying Scotsman",
+        title: "Unidentifed Flying Scotsman",
         category: TrackCategory::Old,
     },
     MusicTrackDef {
         path: "assets/music/old_08.ogg",
-        title: "Chugga Chugga",
+        title: "Chugga Chugga Cha-ching",
         category: TrackCategory::Old,
     },
     MusicTrackDef {
@@ -110,67 +110,67 @@ const MUSIC_CATALOG: &[MusicTrackDef] = &[
     },
     MusicTrackDef {
         path: "assets/music/new_00.ogg",
-        title: "Ultimate Run",
+        title: "Ultimate run",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_01.ogg",
-        title: "Midnight Snow Run",
+        title: "Midnight snow run",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_02.ogg",
-        title: "Run for Your Life",
+        title: "Excitement! Run for your life",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_03.ogg",
-        title: "Coconut Run",
+        title: "Coconut run 2",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_04.ogg",
-        title: "Harp Harmony",
+        title: "Harp harmony 'n humor",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_05.ogg",
-        title: "Mighty Giant Run",
+        title: "Mighty giant run",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_06.ogg",
-        title: "Wood Whistles",
+        title: "Wood whistles",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_07.ogg",
-        title: "Linn's Basket",
+        title: "Linn's basket of treats",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_08.ogg",
-        title: "Relax Song",
+        title: "Plain simple relax song",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/new_09.ogg",
-        title: "Chemistry Lab",
+        title: "Deep down chemistry lab",
         category: TrackCategory::New,
     },
     MusicTrackDef {
         path: "assets/music/ezy_00.ogg",
-        title: "Boogi Marabi",
+        title: "Boogie Marabi",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
         path: "assets/music/ezy_01.ogg",
-        title: "5432 Gone",
+        title: "5 4 3 2 .. Gone",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
         path: "assets/music/ezy_02.ogg",
-        title: "Moo",
+        title: "Moo Moo Boogie",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
@@ -180,12 +180,12 @@ const MUSIC_CATALOG: &[MusicTrackDef] = &[
     },
     MusicTrackDef {
         path: "assets/music/ezy_04.ogg",
-        title: "Be Sharp",
+        title: "Be Sharp Boogie",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
         path: "assets/music/ezy_05.ogg",
-        title: "Careless Perc",
+        title: "Careless Love",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
@@ -195,20 +195,24 @@ const MUSIC_CATALOG: &[MusicTrackDef] = &[
     },
     MusicTrackDef {
         path: "assets/music/ezy_07.ogg",
-        title: "City Blues",
+        title: "Slow and Easy",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
         path: "assets/music/ezy_08.ogg",
-        title: "No Work Song",
+        title: "City Blues",
         category: TrackCategory::Ezy,
     },
     MusicTrackDef {
         path: "assets/music/ezy_09.ogg",
-        title: "Slow n Easy",
+        title: "No Work Song",
         category: TrackCategory::Ezy,
     },
 ];
+
+pub(super) fn music_paths() -> impl ExactSizeIterator<Item = &'static str> {
+    MUSIC_CATALOG.iter().map(|track| track.path)
+}
 
 #[derive(Resource)]
 pub(crate) struct MusicState {

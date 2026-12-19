@@ -384,6 +384,48 @@ mod tests {
         }
     }
 
+    /// Diagnóstico de #633. Aísla el reloj del coste de simular o dibujar el mapa.
+    /// Un ciclo de Update no implica necesariamente una presentación en pantalla.
+    #[test]
+    fn normal_speed_fixed_steps_by_update_rate() {
+        use bevy::time::{TimePlugin, TimeUpdateStrategy};
+        use std::time::Duration;
+
+        #[derive(Resource, Default)]
+        struct Steps(u64);
+
+        let minute = Duration::from_secs(60);
+        let target = (minute.as_secs_f64() * SIM_TICK_HZ).floor() as u64;
+        for hz in [30_u64, 60, 120] {
+            let mut app = App::new();
+            app.add_plugins(TimePlugin)
+                .init_resource::<SimHudControls>()
+                .init_resource::<Steps>()
+                .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
+                .add_systems(Startup, init_sim_fixed_timestep)
+                .add_systems(PreUpdate, sync_sim_time_controls)
+                .add_systems(FixedUpdate, |mut steps: ResMut<Steps>| steps.0 += 1);
+            app.update();
+            let mut previous = Duration::ZERO;
+            for frame in 1..=hz * minute.as_secs() {
+                // Redondear cada instante absoluto evita acumular error fraccionario.
+                let now = Duration::from_secs_f64(frame as f64 / hz as f64);
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(now - previous));
+                app.update();
+                previous = now;
+            }
+
+            let world = app.world();
+            assert_eq!(world.resource::<Time<Real>>().elapsed(), minute);
+            let elapsed = world.resource::<Time<Virtual>>().elapsed();
+            let steps = world.resource::<Steps>().0;
+            println!("{hz} Hz, 60 s reales, {elapsed:?} virtuales, {steps}/{target} pasos");
+            // A 30 Hz, permitir recuperar el tiempo perdido cuando se corrija #633.
+            // A 60 y 120 Hz, el reloj ya debe completar todos los pasos de la referencia.
+            assert!((target.min(hz * minute.as_secs())..=target).contains(&steps));
+        }
+    }
+
     #[test]
     fn step_sim_paused_does_not_step() {
         let mut app = sim_test_app();

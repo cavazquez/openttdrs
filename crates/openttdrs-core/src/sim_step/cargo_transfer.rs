@@ -1,6 +1,39 @@
 use crate::vehicle::{OrderUnloadType, VehicleKind, VehicleRandomTrigger};
 use crate::{CargoType, GameState, TileCoord, TileKind, economy, station, town};
 
+/// `OpenTTD` 16 scales once at settlement, before either CB39 or the
+/// built-in payment curve. The packet keeps its actual accumulated age.
+fn packet_income(state: &GameState, packet: &crate::CargoPacket, distance: u32) -> i64 {
+    let economy = &state.global_economy;
+    let periods = u16::try_from(
+        u32::from(packet.periods_in_transit) * u32::from(economy.cargo_aging_rate.min(250)) / 100,
+    )
+    .unwrap_or(u16::MAX);
+    let count = u32::from(packet.count);
+    let catalog = &state.cargo_spec_catalog;
+    let spec =
+        crate::cargo_spec::payment_spec_for_cargo_climate(packet.cargo, catalog, state.climate);
+    crate::cargo_spec::cargo_spec_for_type(catalog, packet.cargo)
+        .and_then(|def| {
+            crate::newgrf_callback::resolve_cargo_profit_callback(
+                def,
+                count,
+                distance,
+                periods,
+                economy::cargo_current_payment(spec, economy.inflation_payment),
+            )
+        })
+        .unwrap_or_else(|| {
+            economy::transported_goods_income_with_spec(
+                count,
+                distance,
+                periods,
+                spec,
+                economy.inflation_payment,
+            )
+        })
+}
+
 enum UnloadPhase {
     Selection,
     Acceptance,
@@ -769,31 +802,7 @@ fn try_unload_aircraft_mail_packets(
     let mut delivered_units = 0_u32;
     for packet in &mut taken {
         let distance = packet.get_distance(station_pos);
-        let pay_spec = crate::cargo_spec::payment_spec_for_cargo_climate(
-            packet.cargo,
-            &state.cargo_spec_catalog,
-            state.climate,
-        );
-        let part = economy::transported_goods_income_with_spec(
-            u32::from(packet.count),
-            distance,
-            packet.periods_in_transit,
-            pay_spec,
-            state.global_economy.inflation_payment,
-        );
-        let current_payment =
-            economy::cargo_current_payment(pay_spec, state.global_economy.inflation_payment);
-        let part = crate::cargo_spec::cargo_spec_for_type(&state.cargo_spec_catalog, packet.cargo)
-            .and_then(|def| {
-                crate::newgrf_callback::resolve_cargo_profit_callback(
-                    def,
-                    u32::from(packet.count),
-                    distance,
-                    packet.periods_in_transit,
-                    current_payment,
-                )
-            })
-            .unwrap_or(part);
+        let part = packet_income(state, packet, distance);
         let _ = crate::subsidy::try_award_subsidy(
             state,
             station_pos,
@@ -1226,32 +1235,7 @@ fn unload_vehicles_impl<const PROFILE: bool>(
         for packet in &mut taken {
             // P3.16: pago por tramos recorridos (`GetDistance`), no Manhattan origen→destino.
             let distance = packet.get_distance(station_pos);
-            let pay_spec = crate::cargo_spec::payment_spec_for_cargo_climate(
-                packet.cargo,
-                &state.cargo_spec_catalog,
-                state.climate,
-            );
-            let part = economy::transported_goods_income_with_spec(
-                u32::from(packet.count),
-                distance,
-                packet.periods_in_transit,
-                pay_spec,
-                state.global_economy.inflation_payment,
-            );
-            let current_payment =
-                economy::cargo_current_payment(pay_spec, state.global_economy.inflation_payment);
-            let part =
-                crate::cargo_spec::cargo_spec_for_type(&state.cargo_spec_catalog, packet.cargo)
-                    .and_then(|def| {
-                        crate::newgrf_callback::resolve_cargo_profit_callback(
-                            def,
-                            u32::from(packet.count),
-                            distance,
-                            packet.periods_in_transit,
-                            current_payment,
-                        )
-                    })
-                    .unwrap_or(part);
+            let part = packet_income(state, packet, distance);
             let _ = crate::subsidy::try_award_subsidy(
                 state,
                 station_pos,
@@ -3377,6 +3361,31 @@ fn station_has_industry_waiting(
 )] // Fixtures de mapa acotado construidos en cada prueba.
 mod tests {
     use super::*;
+
+    #[test]
+    fn coal_aging_matches_openttd_16_without_modifying_packets() {
+        let mut state = GameState::new(4, 4);
+        state.global_economy.inflation_payment = 1 << 16;
+        assert_eq!(state.global_economy.cargo_aging_rate, 100);
+        let cases = include_str!("../../tests/fixtures/parity/coal_aging_16_0.tsv");
+        let mut rates = Vec::new();
+        for row in cases.lines().skip(1) {
+            let fields: Vec<_> = row.split('\t').collect();
+            assert_eq!(&fields[1..5], &["COAL", "4", "40", "31"]);
+            let mut packet = crate::CargoPacket::new(CargoType::Coal, 4, TileCoord::new(0, 0));
+            packet.periods_in_transit = 31;
+            let rate = fields[0].parse().unwrap();
+            rates.push(rate);
+            state.global_economy.cargo_aging_rate = rate;
+            assert_eq!(
+                packet_income(&state, &packet, 40),
+                fields[5].parse::<i64>().unwrap(),
+                "{row}"
+            );
+            assert_eq!(packet.periods_in_transit, 31);
+        }
+        assert_eq!(rates, [0, 50, 100, 250]);
+    }
 
     #[test]
     fn drive_through_service_waits_for_native_stop_frame() {

@@ -51,6 +51,7 @@ pub enum CommandError {
     /// No hay dinero suficiente para pagar la compra.
     InsufficientFunds,
     IncompatibleStopForVehicle,
+    AircraftInsufficientRange,
     /// Índice de orden fuera de rango o sin órdenes.
     OrderIndexOutOfRange,
     /// El flag solo aplica a órdenes de estación (no waypoints ni depósitos).

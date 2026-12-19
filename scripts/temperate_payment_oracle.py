@@ -40,6 +40,8 @@ ECONOMY_CPP = Path("src/economy.cpp")
 MATH_HPP = Path("src/core/math_func.hpp")
 ECONOMY_SETTINGS = Path("src/table/settings/economy_settings.ini")
 VERIFICATION = FIXTURE.with_name("payment_16_0.provenance.json")
+AGING_FIXTURE = FIXTURE.with_name("coal_aging_16_0.tsv")
+AGING_CASES = tuple((str(rate), "COAL", 4, 40, 31) for rate in (0, 50, 100, 250))
 CARGO_CONST_H = Path("src/table/cargo_const.h")
 INFLATION_PAYMENT = 1 << 16
 COUNTS = (0, 1, 100)
@@ -266,7 +268,8 @@ def transfer_trace_harness_main(
     cargo_indices = {name: index for index, (name, _, _, _) in enumerate(specs)}
     rows = ",\n        ".join(
         "TraceCase{"
-        f'"{phase}", static_cast<CargoType>({cargo_indices[cargo]}), {count}, {distance}, {transit}'
+        f'"{phase}", static_cast<CargoType>({cargo_indices[cargo]}), {count}, {distance}, {transit}, '
+        f'{int(phase) if phase.isdigit() else 100}'
         "}"
         for phase, cargo, count, distance, transit in cases
     )
@@ -281,6 +284,7 @@ struct TraceCase {{
     uint count;
     uint distance;
     uint16_t transit_days;
+    uint8_t percent;
 }};
 
 int main()
@@ -294,6 +298,7 @@ int main()
 
     std::cout << "phase\\tcargo\\tcount\\tdistance\\ttransit_days\\tincome\\n";
     for (const TraceCase &row : cases) {{
+        _settings_game.economy.cargo_aging_rate = row.percent;
         std::cout << row.phase << '\\t' << "COAL" << '\\t' << row.count << '\\t'
                   << row.distance << '\\t' << row.transit_days << '\\t'
                   << GetTransportedGoodsIncome(row.count, row.distance, row.transit_days, row.cargo)
@@ -421,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         table = native_table(args.source)
         trace = native_transfer_trace(args.source)
         income_sweep = native_transfer_trace(args.source, TRANSFER_INCOME_CASES)
+        aging = native_transfer_trace(args.source, AGING_CASES).replace("phase\t", "percent\t", 1)
         if args.check or args.write:
             fixtures = [
                 check_fixture(FIXTURE, PROVENANCE, table, fixture_case_count(table)),
@@ -428,6 +434,13 @@ def main(argv: list[str] | None = None) -> int:
                 check_fixture(TRANSFER_INCOME_FIXTURE, TRANSFER_INCOME_PROVENANCE, income_sweep,
                               transfer_trace_case_count(income_sweep, TRANSFER_INCOME_CASES)),
             ]
+            if args.write:
+                AGING_FIXTURE.write_text(aging, encoding="utf-8")
+            elif AGING_FIXTURE.read_text(encoding="utf-8") != aging:
+                raise RuntimeError("DRIFT: " + str(AGING_FIXTURE))
+            fixtures.append(dict(path=str(AGING_FIXTURE.relative_to(ROOT)),
+                                 cases=len(AGING_CASES), sha256=sha256_file(AGING_FIXTURE),
+                                 cargo_aging_rates=[int(case[0]) for case in AGING_CASES]))
             evidence = {
                 "schema_version": 1,
                 "generator": "scripts/temperate_payment_oracle.py",
@@ -444,6 +457,7 @@ def main(argv: list[str] | None = None) -> int:
             print(table, end="")
             print(trace, end="")
             print(income_sweep, end="")
+            print(aging, end="")
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"FAIL V1-PAY: {exc}", file=sys.stderr)
         return 1

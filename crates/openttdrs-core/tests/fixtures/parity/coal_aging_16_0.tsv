@@ -1,0 +1,5 @@
+percent	cargo	count	distance	transit_days	income
+0	COAL	4	40	31	115
+50	COAL	4	40	31	111
+100	COAL	4	40	31	104
+250	COAL	4	40	31	83

@@ -128,12 +128,13 @@ o generación.
 ## Backlog ejecutable
 
 El [manifiesto](active-backlog.json) identifica las tareas activas de 16.0.
-Empezar por las reglas que ya tienen un caso acotado y por el acceso a la referencia.
+Las [verificaciones completadas](../PARIDAD.md#verificaciones-de-simulación-y-partidas-en-160)
+del primer bloque incluyen la traza de árboles, el suelo áspero, la fiabilidad,
+el pago de carbón, el alcance de aviones y los campos de los SAV.
 
-1. Conservar fiabilidad y pagos (#613–#615) y adaptar la traza de árboles (#611).
-2. Proteger los datos importados (#616–#618 y #629) y el final de vía (#619).
-3. Comparar inversiones, adelantamientos y autonomía (#620–#624). Leer primero el alcance del avión en #623.
-4. Validar altura y dibujo de puentes (#625–#626), terreno (#612), ciudades (#627) y guardado (#628).
+1. Verificar las dos inversiones ferroviarias (#619–#620).
+2. Comparar el adelantamiento y el giro de barcos (#621–#622).
+3. Validar altura y dibujo de puentes (#625–#626), ciudades (#627) y guardado (#628).
 
 En [jugabilidad](jugabilidad-16.md), el orden propuesto prioriza las partidas
 con muchos vehículos. Los casos de cámara y selección pueden probarse en pausa

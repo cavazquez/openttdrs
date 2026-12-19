@@ -226,6 +226,9 @@ pub struct EngineDef {
     /// Action0 aircraft `0x0A`: avión grande.
     #[serde(default)]
     pub is_large_aircraft: bool,
+    /// Action0 aircraft 0x1F, in tiles. Zero means unlimited.
+    #[serde(default)]
+    pub aircraft_range: u16,
     /// Action0 miscellaneous flag bit 7: render a `NewGRF` sprite sequence.
     #[serde(default)]
     pub sprite_stack: bool,

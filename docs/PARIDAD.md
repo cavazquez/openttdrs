@@ -1582,25 +1582,14 @@ incluidos offsets relativos.
 
 | Área | Tarea y prueba de aceptación |
 | --- | --- |
-| Pruebas | [#611 Adaptar la traza de árboles tropicales a 16.0](https://github.com/cavazquez/openttdrs/issues/611) |
-| Mapas | [#612 Generar el terreno áspero en grupos](https://github.com/cavazquez/openttdrs/issues/612) |
-| Vehículos | [#613 Conservar la fiabilidad durante la carga con averías reducidas](https://github.com/cavazquez/openttdrs/issues/613) |
-| Vehículos | [#614 Limitar la fiabilidad al máximo vigente del modelo](https://github.com/cavazquez/openttdrs/issues/614) |
-| Economía | [#615 Aplicar el porcentaje de envejecimiento al pago de carbón](https://github.com/cavazquez/openttdrs/issues/615) |
-| Partidas | [#616 Leer el color del texto de un cartel guardado](https://github.com/cavazquez/openttdrs/issues/616) |
-| Partidas | [#617 Normalizar la etiqueta ferroviaria RAIL al leer partidas](https://github.com/cavazquez/openttdrs/issues/617) |
-| Partidas | [#618 Normalizar la etiqueta vial ROTT al leer partidas](https://github.com/cavazquez/openttdrs/issues/618) |
 | Trenes | [#619 Comprobar el primer paso después de invertir al final de vía](https://github.com/cavazquez/openttdrs/issues/619) |
 | Trenes | [#620 Invertir sin intercambiar posiciones cuando hay motor en la cola](https://github.com/cavazquez/openttdrs/issues/620) |
 | Carretera | [#621 Distinguir el sentido de salida al adelantar en un cruce](https://github.com/cavazquez/openttdrs/issues/621) |
 | Barcos | [#622 Invertir un barco de dos proas sin hacerlo girar](https://github.com/cavazquez/openttdrs/issues/622) |
-| Aviones | [#623 Conservar el alcance 0x1F de un avión NewGRF](https://github.com/cavazquez/openttdrs/issues/623) |
-| Aviones | [#624 Respetar la opción de desactivar el límite de alcance](https://github.com/cavazquez/openttdrs/issues/624) |
 | Puentes | [#625 Controlar la altura al colocar un depósito ferroviario bajo un puente](https://github.com/cavazquez/openttdrs/issues/625) |
 | Puentes | [#626 Verificar la catenaria de tranvía en una rampa de puente](https://github.com/cavazquez/openttdrs/issues/626) |
 | NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
 | Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
-| Partidas | [#629 Distinguir una boya en (0, 0) de un vehículo sin destino al leer el SAV](https://github.com/cavazquez/openttdrs/issues/629) |
 
 ### Jugabilidad y fluidez
 
@@ -1631,6 +1620,48 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 <!-- active-parity-backlog:end -->
 
 Orden y aceptación en el [plan vigente](parity/continuous-work-plan.md).
+
+### Verificaciones de simulación y partidas en 16.0
+
+El [control de mapas](parity/random-map-issues.md#regresión-acotada-de-160)
+detalla las dos versiones instrumentadas y la fase de terreno de #611 y #612.
+Los siguientes controles usan la [referencia fijada](parity/openttd-reference.json).
+
+- #613 y #614. `python3 scripts/breakdown_16_oracle.py` reproduce 12 filas de
+  carga, descarga y marcha. Las averías reducidas conservan fiabilidad y RNG
+  en estación. El control normal y el vehículo en marcha respetan el tope del
+  modelo de 39321 en escala nativa. Rust comprueba la conversión a porcentajes.
+- #615. `python3 scripts/temperate_payment_oracle.py --check` conserva los 712
+  casos previos y verifica ingresos de 115, 111, 104 y 83 con el envejecimiento
+  en 0, 50, 100 y 250 %. El porcentaje se aplica al liquidar el pago.
+- #616 a #618. `cargo test -p openttdrs-core --test sav_load` cubre dos
+  carteles de igual dueño con colores independientes, blanco antes de 363 y
+  etiquetas RAIL y ROTT asimétricas en ambos lados de 367. Se contrastan
+  etiquetas reales al volver a guardar el SAV de control con 16.0.
+  El escritor conserva la versión 358 y el alcance del cambio de carteles
+  se limita a la importación y el modelo.
+- #623 y #624. `python3 scripts/aircraft_range_oracle.py` comprueba la propiedad
+  0x1F (0 y 513) y la propiedad siguiente. Coteja ocho tramos con la opción
+  activada o desactivada, incluidos 10, 11 y dos diagonales. El comando de
+  copia valida la ruta antes de reemplazar órdenes. La inserción individual
+  conserva la regla de OpenTTD.
+- #629. `ship_dest_tile_distinguishes_buoys_from_missing_orders` diferencia
+  el cero antiguo de una boya válida en el origen desde 364. El centinela
+  0xFFFFFFFF queda sin destino.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Pruebas | [#611 Adaptar la traza de árboles tropicales a 16.0](https://github.com/cavazquez/openttdrs/issues/611) |
+| Mapas | [#612 Generar el terreno áspero en grupos](https://github.com/cavazquez/openttdrs/issues/612) |
+| Vehículos | [#613 Conservar la fiabilidad durante la carga con averías reducidas](https://github.com/cavazquez/openttdrs/issues/613) |
+| Vehículos | [#614 Limitar la fiabilidad al máximo vigente del modelo](https://github.com/cavazquez/openttdrs/issues/614) |
+| Economía | [#615 Aplicar el porcentaje de envejecimiento al pago de carbón](https://github.com/cavazquez/openttdrs/issues/615) |
+| Partidas | [#616 Leer el color del texto de un cartel guardado](https://github.com/cavazquez/openttdrs/issues/616) |
+| Partidas | [#617 Normalizar la etiqueta ferroviaria RAIL al leer partidas](https://github.com/cavazquez/openttdrs/issues/617) |
+| Partidas | [#618 Normalizar la etiqueta vial ROTT al leer partidas](https://github.com/cavazquez/openttdrs/issues/618) |
+| Aviones | [#623 Conservar el alcance 0x1F de un avión NewGRF](https://github.com/cavazquez/openttdrs/issues/623) |
+| Aviones | [#624 Respetar la opción de desactivar el límite de alcance](https://github.com/cavazquez/openttdrs/issues/624) |
+| Partidas | [#629 Distinguir una boya en (0, 0) de un vehículo sin destino al leer el SAV](https://github.com/cavazquez/openttdrs/issues/629) |
 
 ### Registro técnico de los padres retirados
 

@@ -351,6 +351,7 @@ pub struct ParsedVehicleMeta {
     pub reliability_spd_dec: u16,
     pub is_helicopter: bool,
     pub is_large_aircraft: bool,
+    pub aircraft_range: u16,
     pub ocean_speed_frac: u8,
     pub canal_speed_frac: u8,
     pub sound_effect: u8,
@@ -469,6 +470,7 @@ impl ParsedVehicleMeta {
             },
             is_helicopter: false,
             is_large_aircraft: false,
+            aircraft_range: 0,
             ocean_speed_frac: 0,
             canal_speed_frac: 0,
             sound_effect: 0,
@@ -4482,7 +4484,12 @@ fn parse_aircraft_property(
                 meta.cargo_classes_specified = true;
             }
         }
-        0x1F | 0x20 => {
+        0x1F => {
+            for meta in metas {
+                meta.aircraft_range = read_u16(payload, i)?;
+            }
+        }
+        0x20 => {
             skip_bytes(payload, i, metas.len().checked_mul(2)?)?;
         }
         0x24 => {

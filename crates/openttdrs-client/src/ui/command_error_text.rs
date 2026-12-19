@@ -42,6 +42,7 @@ pub const fn command_error_message(err: CommandError) -> &'static str {
             "Este modelo todavía no está disponible para tu compañía."
         }
         CommandError::InsufficientFunds => "No hay dinero suficiente.",
+        CommandError::AircraftInsufficientRange => "El avión no tiene alcance para ese recorrido.",
         CommandError::IncompatibleStopForVehicle => "Parada incompatible con este vehículo.",
         CommandError::OrderIndexOutOfRange => "Índice de orden inválido.",
         CommandError::OrderFlagNotApplicable => "Ese ajuste solo aplica a paradas de estación.",
@@ -248,6 +249,7 @@ mod tests {
             CommandError::EngineNotFound,
             CommandError::EngineNotAvailable,
             CommandError::InsufficientFunds,
+            CommandError::AircraftInsufficientRange,
             CommandError::IncompatibleStopForVehicle,
             CommandError::OrderIndexOutOfRange,
             CommandError::OrderFlagNotApplicable,

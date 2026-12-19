@@ -1104,6 +1104,7 @@ mod tests {
         state.construction.distant_join_stations = false;
         state.construction.wagon_speed_limits = false;
         state.construction.disable_elrails = true;
+        state.construction.aircraft_range = false;
         state.construction.plane_speed = 2;
         state.construction.plane_crashes = 1;
         state.pathfinding.wait_for_pbs_path = 7;
@@ -1130,6 +1131,7 @@ mod tests {
         state.using_wallclock_units = true;
         state.economy_type = crate::economy::EconomyType::Frozen;
         state.town_growth_rate = crate::town::MAX_TOWN_GROWTH_RATE_SETTING;
+        state.global_economy.cargo_aging_rate = 50;
         state.global_economy.inflation_enabled = false;
         state.global_economy.recessions_enabled = true;
         state.cargo_dist.per_cargo = Some(crate::flow_stat::CargoDistPerCargoSettings {
@@ -3502,6 +3504,7 @@ mod tests {
         // El smoke dedicado acredita que la red eléctrica desactivada viaja
         // como setting nativo y sobrevive al re-guardado.
         state.construction.disable_elrails = true;
+        state.construction.aircraft_range = false;
         state.construction.plane_speed = 2;
         state.construction.plane_crashes = 1;
         state.construction.oil_refinery_limit = 48;
@@ -3680,7 +3683,7 @@ mod tests {
         assert_eq!(saved_bus.sprite_num, 7);
         assert_eq!(saved_bus.acceleration, 13);
         assert_eq!(saved_bus.refit_capacity, 29);
-        assert_eq!(saved_bus.dest, TileCoord::new(14, 16));
+        assert_eq!(saved_bus.dest, Some(TileCoord::new(14, 16)));
         assert_eq!(saved_bus.motion_counter, 0x1234_5678);
         assert_eq!(saved_bus.cur_speed, 41);
         assert_eq!(saved_bus.subspeed, 99);

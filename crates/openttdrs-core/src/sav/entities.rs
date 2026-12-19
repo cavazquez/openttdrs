@@ -2778,7 +2778,11 @@ pub(crate) fn vehicles_from_chunks(
         if kind == SavVehicleKind::RoadVehicle && !is_front {
             continue;
         }
-        let is_wagon = kind == SavVehicleKind::Train && !is_front && !is_rear_dualheaded;
+        // El motor de cola no tiene GVSF_FRONT, pero conserva potencia y cabina.
+        let is_wagon = kind == SavVehicleKind::Train
+            && !is_front
+            && !is_rear_dualheaded
+            && subtype & GVSF_ENGINE == 0;
         // `AIR_HELICOPTER = 0` en `AirVehicleSubType`.
         let is_helicopter = kind == SavVehicleKind::Aircraft && subtype == 0;
         let Some(tile) = record_get(common, "tile").and_then(SlValue::as_u64) else {

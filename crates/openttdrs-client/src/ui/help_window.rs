@@ -20,12 +20,12 @@ openttdrs — cliente Rust de OpenTTD (paridad single-player)\n\
 Gráficos base: OpenGFX · Sonido: OpenSFX · Música: OpenMSX\n\
 \n\
 Atajos de teclado\n\
-  P          Pausa / reanudar simulación\n\
+  F1         Pausa / reanudar simulación\n\
   M          Mostrar / ocultar minimapa\n\
   R          Remap visual del mapa\n\
   1 / 2 / 3 / 4   Herramientas rápidas de toolbar\n\
   C          Demoler (Clear)\n\
-  F1 / ?     Esta ayuda\n\
+  Shift+F12  Esta ayuda\n\
   F2         Inspector de tile\n\
   F3 / `     Consola / Dev (FPS, comandos)\n\
   Ctrl+Alt+C Cheats (dinero, año, bulldozer, compañía)\n\
@@ -52,12 +52,12 @@ openttdrs — Rust OpenTTD client (single-player parity)\n\
 Base graphics: OpenGFX · Sound: OpenSFX · Music: OpenMSX\n\
 \n\
 Keyboard shortcuts\n\
-  P          Pause / resume simulation\n\
+  F1         Pause / resume simulation\n\
   M          Show / hide minimap\n\
   R          Visual map remap\n\
   1 / 2 / 3 / 4   Quick toolbar tools\n\
   C          Demolish (Clear)\n\
-  F1 / ?     This help\n\
+  Shift+F12  This help\n\
   F2         Tile inspector\n\
   F3 / `     Console / Dev (FPS, commands)\n\
   Ctrl+Alt+C Cheats (money, year, bulldozer, company)\n\
@@ -172,7 +172,7 @@ pub(crate) fn help_window_on_closed(
     });
 }
 
-/// **F1** o **?** abre/cierra la ayuda.
+/// La ayuda principal usa el comando configurable (Shift+F12). El signo de pregunta es un alias.
 pub(crate) fn handle_help_hotkey(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<HelpWindowState>,
@@ -181,7 +181,7 @@ pub(crate) fn handle_help_hotkey(
     if console.is_some_and(|c| crate::ui::dev_console::dev_console_captures_keyboard(&c)) {
         return;
     }
-    if keyboard.just_pressed(KeyCode::F1) || keyboard.just_pressed(KeyCode::Slash) {
+    if keyboard.just_pressed(KeyCode::Slash) {
         state.open = !state.open;
     }
 }
@@ -193,6 +193,21 @@ mod tests {
 
     use super::{HELP_BODY_EN, HELP_BODY_ES, HelpBodyText, HelpWindowState, sync_help_window};
     use crate::settings::ClientPreferences;
+
+    #[test]
+    fn f1_does_not_open_help_when_pausing() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<HelpWindowState>()
+            .add_systems(Update, super::handle_help_hotkey);
+        for (key, open) in [(KeyCode::F1, false), (KeyCode::Slash, true)] {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+            app.update();
+            assert_eq!(app.world().resource::<HelpWindowState>().open, open);
+        }
+    }
 
     #[test]
     fn help_body_follows_the_live_locale_without_translating_commands() {

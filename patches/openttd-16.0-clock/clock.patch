@@ -1,0 +1,24 @@
+diff --git a/src/openttd.cpp b/src/openttd.cpp
+index f392064..e532fff 100644
+--- a/src/openttd.cpp
++++ b/src/openttd.cpp
+@@ -1252,0 +1253,4 @@ void StateGameLoop()
++		if (_game_mode == GameMode::Normal) {
++			const auto t = std::chrono::steady_clock::now().time_since_epoch();
++			fmt::print(stderr, "CLOCK,tick,{},{}\n", std::chrono::duration_cast<std::chrono::nanoseconds>(t).count(), TimerGameTick::counter);
++		}
+diff --git a/src/video/video_driver.cpp b/src/video/video_driver.cpp
+index d45a0d2..424bb59 100644
+--- a/src/video/video_driver.cpp
++++ b/src/video/video_driver.cpp
+@@ -22,0 +23,2 @@
++#include "../window_gui.h"
++#include "../viewport_func.h"
+@@ -156,0 +159,4 @@ void VideoDriver::Tick()
++			if (auto *w = FindWindowById(WindowClass::MainWindow, 0); w != nullptr && w->viewport != nullptr) {
++				auto &vp = *w->viewport;
++				fmt::print(stderr, "VIEW,{},{},{},{},{}\n", vp.scrollpos_x, vp.scrollpos_y, static_cast<int>(vp.zoom), vp.width, vp.height);
++			}
+@@ -160,0 +167,2 @@ void VideoDriver::Tick()
++		const auto timestamp = std::chrono::steady_clock::now().time_since_epoch();
++		fmt::print(stderr, "CLOCK,draw,{},{}\n", std::chrono::duration_cast<std::chrono::nanoseconds>(timestamp).count(), _settings_client.gui.refresh_rate);

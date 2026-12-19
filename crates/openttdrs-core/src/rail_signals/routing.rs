@@ -392,6 +392,26 @@ pub fn train_blocked_by_signal_with_catalog(
     if tile.kind != TileKind::Rail || !rail_tile_is_signals(tile.m5) {
         return false;
     }
+    // Un consist que invirtió encima de una PathOneWay ya ocupa y
+    // reserva esa pista. El sentido prohibido impide entrar desde fuera,
+    // no salir de la señal que quedó bajo el tren.
+    if vehicle.train_flags & (1 << 7) != 0
+        && dir_from_to(from, to).is_some_and(|exit| {
+            matches!(
+                yapf_routing_signal(map, from, exit),
+                YapfSignalRouting::DeadEnd
+            )
+        })
+        && vehicle.reserved_steps.iter().any(|step| {
+            step.tile == from
+                && crate::rail_pbs::tile_track_reserved_by_map(map, from, step.track)
+                && super::SignalTrack::from_track_bit(step.track).is_some_and(|track| {
+                    signal_type_for_track(tile.m2, track) == SIGTYPE_PATH_ONEWAY
+                })
+        })
+    {
+        return false;
+    }
     signal_exit_denied(map, vehicles, from, to, &tile)
         || path_exit_lacks_reservation(map, vehicle, from, to, &tile)
 }

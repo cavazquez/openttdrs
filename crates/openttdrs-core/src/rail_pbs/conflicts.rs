@@ -267,7 +267,12 @@ pub(super) fn append_platform_reservation_indexed(
         return;
     };
     let platform = crate::station::rail_station_platform_track_tiles(map, *station, vehicle.dest);
+    // Una orden de estación también sigue activa durante el regreso.
+    // Reservar el andén de atrás en ese tramo crea una reserva fantasma.
     if platform.is_empty()
+        || (!vehicle.path.is_empty()
+            && !platform.contains(&vehicle.pos)
+            && !vehicle.path.iter().any(|tile| platform.contains(tile)))
         || platform
             .iter()
             .any(|tile| already_reserved.iter().any(|step| step.tile == *tile))
@@ -293,6 +298,9 @@ pub(super) fn append_platform_reservation(
     };
     let platform = crate::station::rail_station_platform_track_tiles(map, *station, vehicle.dest);
     if platform.is_empty()
+        || (!vehicle.path.is_empty()
+            && !platform.contains(&vehicle.pos)
+            && !vehicle.path.iter().any(|tile| platform.contains(tile)))
         || platform_track_reserved_or_occupied(
             map,
             vehicles,

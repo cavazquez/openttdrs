@@ -86,6 +86,13 @@ pub(crate) struct PerformancePlugin;
 
 impl Plugin for PerformancePlugin {
     fn build(&self, app: &mut App) {
+        if let Some(hz) = std::env::var("OPENTTDRS_CLOCK_HZ")
+            .ok()
+            .and_then(|value| value.parse::<u32>().ok())
+            .filter(|hz| (1..=1000).contains(hz))
+        {
+            install_clock_probe(app, hz);
+        }
         let Some(path) = std::env::var_os("OPENTTDRS_PERF_OUT") else {
             return;
         };
@@ -139,6 +146,72 @@ impl Plugin for PerformancePlugin {
         install_frame_systems(app, &capture);
         main_schedule::install_from_env(app, &capture);
     }
+}
+
+/// Probe for `compare_game_clock.py`. Pace real frames without injecting any
+/// simulated time. Draw records identify app updates, `XDamage` measures output.
+fn install_clock_probe(app: &mut App, hz: u32) {
+    use crate::bevy_app::FixedUpdateSet;
+    use crate::state::{ClientScreen, SimRunState};
+
+    let period = Duration::from_secs_f64(1.0 / f64::from(hz));
+    let epoch = Instant::now();
+    // Esperar en el bucle de ventana permite incorporar eventos X11
+    // hasta el siguiente cuadro en vez de dormir después de leerlos.
+    let paced = bevy::winit::UpdateMode::Reactive {
+        wait: period,
+        react_to_device_events: false,
+        react_to_user_events: false,
+        react_to_window_events: false,
+    };
+    app.insert_resource(bevy::winit::WinitSettings {
+        focused_mode: paced,
+        unfocused_mode: paced,
+    });
+    app.add_systems(
+        FixedUpdate,
+        (move |sim: Res<SimWorld>| {
+            eprintln!(
+                "CLOCK,tick,{},{}",
+                epoch.elapsed().as_nanos(),
+                sim.state.tick.get()
+            );
+        })
+        .after(FixedUpdateSet::Sim)
+        .run_if(in_state(ClientScreen::InGame).and_then(in_state(SimRunState::Running)))
+        .run_if(crate::simulation::simulation_step_allowed)
+        .run_if(crate::simulation::cargo_routing_ready),
+    );
+    let center = std::env::var("OPENTTDRS_CLOCK_CENTER")
+        .ok()
+        .and_then(|value| {
+            let (x, y) = value.split_once(',')?;
+            Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))
+        });
+    let mut placed = false;
+    app.add_systems(
+        Last,
+        move |mut cameras: Query<(&mut Projection, &mut Transform), With<PrimaryGameCamera>>,
+              sim: Res<SimWorld>| {
+            if let Ok((mut projection, mut transform)) = cameras.single_mut()
+                && let Projection::Orthographic(ortho) = &mut *projection
+            {
+                if !placed
+                    && sim.loaded_file
+                    && let Some(target) = center
+                {
+                    transform.translation = target.extend(transform.translation.z);
+                    ortho.scale = 1.0;
+                    placed = true;
+                }
+                eprintln!(
+                    "VIEW,{},{},{}",
+                    transform.translation.x, transform.translation.y, ortho.scale
+                );
+            }
+            eprintln!("CLOCK,draw,{},{hz}", epoch.elapsed().as_nanos());
+        },
+    );
 }
 
 fn install_frame_systems(app: &mut App, capture: &SharedFrameCapture) {

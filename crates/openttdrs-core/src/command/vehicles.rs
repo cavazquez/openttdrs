@@ -1884,7 +1884,7 @@ pub(super) fn turn_around_vehicle(
     // `CmdReverseTrainDirection`: velocidad a 0 + liberar reserva delante.
     state.vehicles[idx].cur_speed = 0;
     state.vehicles[idx].force_proceed = false;
-    state.vehicles[idx].reverse_heading();
+    crate::train_consist::reverse_by_command(&mut state.vehicles, idx, &state.engine_catalog);
     state.vehicles[idx].path.clear();
     state.vehicles[idx].reserved_steps.clear();
     state.vehicles[idx].wait_counter = 0;

@@ -149,26 +149,30 @@ impl Plugin for ToolbarUiPlugin {
                 )
                     .in_set(StartupSet::Ui),
             )
+            // Aplicar F1 antes de StateTransition y del primer FixedUpdate.
+            // La lectura común conserva las prioridades de captura y red.
+            .add_systems(
+                PreUpdate,
+                (dispatch_ui_hotkeys, handle_pause_toggle)
+                    .chain()
+                    .after(bevy::input::InputSystems)
+                    .run_if(in_state(ClientScreen::InGame)),
+            )
             .add_systems(
                 Update,
                 (
-                    dispatch_ui_hotkeys,
-                    (
-                        handle_toolbar_command_hotkeys,
-                        handle_zoom_hotkeys,
-                        save_window_keyboard,
-                        save_window_editable_keyboard,
-                        save_window_name_click_focus,
-                        handle_pause_toggle,
-                        handle_hud_toggle,
-                        cycle_json_save_path_hotkey,
-                        handle_tool_hotkeys,
-                        rotate_station_with_right_click,
-                        close_road_type_picker_on_escape,
-                        handle_ingame_escape,
-                    ),
+                    handle_toolbar_command_hotkeys,
+                    handle_zoom_hotkeys,
+                    save_window_keyboard,
+                    save_window_editable_keyboard,
+                    save_window_name_click_focus,
+                    handle_hud_toggle,
+                    cycle_json_save_path_hotkey,
+                    handle_tool_hotkeys,
+                    rotate_station_with_right_click,
+                    close_road_type_picker_on_escape,
+                    handle_ingame_escape,
                 )
-                    .chain()
                     .in_set(UpdateSet::Input)
                     .run_if(in_state(ClientScreen::InGame)),
             )

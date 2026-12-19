@@ -790,6 +790,14 @@ pub struct Vehicle {
 }
 
 impl Vehicle {
+    /// `VehicleFlag::DrivingBackwards` se guarda en la cabeza lógica.
+    pub(crate) const DRIVING_BACKWARDS: u16 = 1 << 10;
+
+    #[must_use]
+    pub fn train_driving_backwards(&self) -> bool {
+        self.kind == VehicleKind::Train && self.vehicle_flags & Self::DRIVING_BACKWARDS != 0
+    }
+
     #[must_use]
     #[allow(clippy::too_many_lines)]
     pub fn new(id: u32, kind: VehicleKind, pos: TileCoord, dest: TileCoord) -> Self {

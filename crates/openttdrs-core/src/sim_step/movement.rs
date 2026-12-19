@@ -178,6 +178,71 @@ fn tick_aircraft_phases_impl(state: &mut GameState, only_aircraft: bool) {
     }
 }
 
+fn run_train_pass(state: &mut GameState, i: usize, second: bool) {
+    let vehicle_id = state.vehicles[i].id;
+    let old_pixel = state.vehicles[i].rail_pixel;
+    if state.vehicles[i].train_pass(
+        Some(&state.map),
+        state.train_acceleration_model,
+        &state.engine_catalog,
+        second,
+    ) && state.vehicles[i].is_consist_head()
+    {
+        let is_multi_unit = state.runtime.fleet_index.consist(vehicle_id).len() > 1;
+        if is_multi_unit {
+            // La reversa por extremo ocurre dentro del primer
+            // `TrainLocoHandler`; terminar el intercambio antes de
+            // proyectar los seguidores reproduce el nuevo frente en el
+            // mismo tick. Un tren unitario ya invirtió su propia pose en
+            // `Vehicle::step`, por lo que no debe volver a intercambiarse
+            // contra sí mismo.
+            crate::train_consist::finish_line_end_reverse_indexed(
+                &mut state.vehicles,
+                &state.runtime.fleet_index,
+                vehicle_id,
+                &state.engine_catalog,
+                old_pixel,
+            );
+        }
+        // El path anterior sigue apuntando al extremo que acaba de quedar
+        // detrás del consist. `ReverseTrainDirection` invalida esa ruta
+        // antes de volver a pedir PBS; reconstruirla desde la nueva cabeza
+        // evita que el segundo handler avance hacia atrás. La cabeza de un
+        // tren unitario ya conserva la pose invertida, pero también
+        // necesita esta reconstrucción para reservar su salida de estación.
+        state.vehicles[i].rebuild_line_end_reverse_path(Some(&state.map));
+        let reverse_had_active_reservation = !state.vehicles[i].reserved_steps.is_empty();
+        let reverse_requires_reservation = !state.pathfinding.reserve_paths
+            && (reverse_had_active_reservation
+                || crate::rail_pbs::vehicle_segment_requires_path_reserve(
+                    &state.map,
+                    &state.vehicles[i],
+                ));
+        crate::rail_pbs::free_train_track_reservation(
+            &mut state.map,
+            &mut state.vehicles[i],
+            &mut state.runtime.reservation_tile_dirty,
+        );
+        // `ReverseTrainDirection` vuelve a ejecutar `TryPathReserve`
+        // sobre el frente recién invertido antes de terminar el tick.
+        let reverse_pathfinding = if reverse_requires_reservation {
+            crate::pathfinding_settings::PathfindingSettings {
+                reserve_paths: true,
+                ..state.pathfinding
+            }
+        } else {
+            state.pathfinding
+        };
+        let _ = crate::rail_pbs::try_path_reserve(
+            &mut state.map,
+            &mut state.vehicles,
+            i,
+            false,
+            reverse_pathfinding,
+        );
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn move_vehicles(state: &mut GameState) {
     let tick = state.tick.get();
@@ -354,6 +419,7 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 &state.runtime.fleet_index,
                 head_id,
                 &state.map,
+                &state.engine_catalog,
             );
             if reversed {
                 state.vehicles[i].train_station_departure_hold = false;
@@ -510,7 +576,6 @@ pub(super) fn move_vehicles(state: &mut GameState) {
         let vehicle_id = state.vehicles[i].id;
         let vehicle_kind = state.vehicles[i].kind;
         let vehicle_running = state.vehicles[i].running;
-        let previous_train_flags = state.vehicles[i].train_flags;
         let was_waiting_for_station_load = state.vehicles[i].awaiting_load_window;
         let train_previous_positions: Vec<(usize, crate::TileCoord)> =
             if vehicle_kind == VehicleKind::Train {
@@ -544,6 +609,16 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 state.pathfinding,
                 &mut state.random,
             );
+        } else if vehicle_kind == VehicleKind::Train {
+            if state.vehicles[i].prepare_vehicle_step(
+                Some(&state.map),
+                train_accel,
+                &state.engine_catalog,
+            ) {
+                run_train_pass(state, i, false);
+                run_train_pass(state, i, true);
+                state.vehicles[i].train_station_departure_hold = false;
+            }
         } else {
             state.vehicles[i].step_with_map_and_accel_and_catalog_and_plane_speed(
                 Some(&state.map),
@@ -551,62 +626,6 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 &state.engine_catalog,
                 state.construction.plane_speed,
             );
-        }
-        if vehicle_kind == VehicleKind::Train
-            && state.vehicles[i].is_consist_head()
-            && ((state.vehicles[i].train_flags ^ previous_train_flags) & (1 << 7)) != 0
-        {
-            let is_multi_unit = state.runtime.fleet_index.consist(vehicle_id).len() > 1;
-            if is_multi_unit {
-                // La reversa por extremo ocurre dentro del primer
-                // `TrainLocoHandler`; terminar el intercambio antes de
-                // proyectar los seguidores reproduce el nuevo frente en el
-                // mismo tick. Un tren unitario ya invirtió su propia pose en
-                // `Vehicle::step`, por lo que no debe volver a intercambiarse
-                // contra sí mismo.
-                crate::train_consist::finish_line_end_reverse_indexed(
-                    &mut state.vehicles,
-                    &state.runtime.fleet_index,
-                    vehicle_id,
-                );
-            }
-            // El path anterior sigue apuntando al extremo que acaba de quedar
-            // detrás del consist. `ReverseTrainDirection` invalida esa ruta
-            // antes de volver a pedir PBS; reconstruirla desde la nueva cabeza
-            // evita que el segundo handler avance hacia atrás. La cabeza de un
-            // tren unitario ya conserva la pose invertida, pero también
-            // necesita esta reconstrucción para reservar su salida de estación.
-            state.vehicles[i].rebuild_line_end_reverse_path(Some(&state.map));
-            let reverse_had_active_reservation = !state.vehicles[i].reserved_steps.is_empty();
-            let reverse_requires_reservation = !state.pathfinding.reserve_paths
-                && (reverse_had_active_reservation
-                    || crate::rail_pbs::vehicle_segment_requires_path_reserve(
-                        &state.map,
-                        &state.vehicles[i],
-                    ));
-            crate::rail_pbs::free_train_track_reservation(
-                &mut state.map,
-                &mut state.vehicles[i],
-                &mut state.runtime.reservation_tile_dirty,
-            );
-            // `ReverseTrainDirection` vuelve a ejecutar `TryPathReserve`
-            // sobre el frente recién invertido antes de terminar el tick.
-            let reverse_pathfinding = if reverse_requires_reservation {
-                crate::pathfinding_settings::PathfindingSettings {
-                    reserve_paths: true,
-                    ..state.pathfinding
-                }
-            } else {
-                state.pathfinding
-            };
-            let reverse_reservation = crate::rail_pbs::try_path_reserve(
-                &mut state.map,
-                &mut state.vehicles,
-                i,
-                false,
-                reverse_pathfinding,
-            );
-            let _ = reverse_reservation;
         }
         if vehicle_kind == VehicleKind::Train
             && !was_broken_down
@@ -1710,5 +1729,133 @@ mod tests {
         assert_eq!(state.vehicles[3].progress, 0);
         assert_eq!(state.vehicles[4].pos, TileCoord::new(2, 2));
         assert_eq!(state.vehicles[4].progress, 128);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod reversal_traces {
+    use super::{GameState, run_train_pass};
+    use crate::{TileCoord, TileKind, train_consist};
+    use std::fmt::Write;
+
+    fn state_from(raw: &[u8]) -> GameState {
+        let mut state = GameState::from_sav_game(crate::sav::load(raw).unwrap());
+        state.runtime.fleet_index.rebuild(&state.vehicles);
+        state
+    }
+
+    fn snapshot(state: &GameState, pass: u8) -> String {
+        let head = &state.vehicles[0];
+        let ids = train_consist::consist_unit_ids(&state.vehicles, head.id);
+        let front = if head.train_driving_backwards() {
+            *ids.last().unwrap()
+        } else {
+            head.id
+        };
+        let unit = state.vehicles.iter().find(|v| v.id == front).unwrap();
+        let dir = if head.train_driving_backwards() {
+            crate::vehicle::reverse_direction(unit.direction)
+        } else {
+            unit.direction
+        };
+        let mut result = format!(
+            "{pass} {} {} {} {front} {dir}",
+            head.progress, head.cur_speed, head.subspeed
+        );
+        for id in ids {
+            let v = state.vehicles.iter().find(|v| v.id == id).unwrap();
+            let x = v.pos.x * 16
+                + i32::from(match v.direction {
+                    crate::vehicle::DIR_NE => 15 - v.rail_pixel,
+                    crate::vehicle::DIR_SW => v.rail_pixel,
+                    other => panic!("unexpected direction {other}"),
+                });
+            write!(result, " {id} {x} {} {}", v.pos.y * 16 + 8, v.direction).unwrap();
+        }
+        result.push_str(" |");
+        let (w, h) = state.map.dimensions();
+        for y in 0..i32::try_from(h).unwrap() {
+            for x in 0..i32::try_from(w).unwrap() {
+                let t = state.map.get(TileCoord::new(x, y)).unwrap();
+                let bits = match t.kind {
+                    TileKind::Rail => crate::decode_rail_reservation_m2_hi(t.m2_hi),
+                    TileKind::Station if crate::station::station_tile_has_reservation(t.m6) => {
+                        1 << (t.m5 & 1)
+                    }
+                    _ => 0,
+                };
+                if bits != 0 {
+                    write!(result, " {x},{y},{bits}").unwrap();
+                }
+            }
+        }
+        result
+    }
+
+    fn compare(raw: &[u8], trace: &str) {
+        let mut state = state_from(raw);
+        let rows: Vec<_> = trace.lines().collect();
+        assert_eq!(rows.len(), 27);
+        assert_eq!(snapshot(&state, 0), rows[0]);
+        for pass in 1..=2_u8 {
+            run_train_pass(&mut state, 0, pass == 2);
+            let mut view = state.clone();
+            train_consist::orient_backing_trains(&mut view.vehicles, &state.runtime.fleet_index);
+            assert_eq!(snapshot(&view, pass), rows[usize::from(pass)]);
+        }
+        let mut live = state_from(raw);
+        let mut profiled = state_from(raw);
+        for row in rows.as_chunks::<3>().0 {
+            assert_eq!(snapshot(&live, 0), row[0]);
+            live.step();
+            let _ = crate::sim_step::step_profiled(&mut profiled);
+            for s in [&live, &profiled] {
+                assert_eq!(snapshot(s, 2), row[2], "tick {}", s.tick.get());
+            }
+        }
+    }
+
+    #[test]
+    fn train_passes_swap_wagon_at_end() {
+        compare(
+            include_bytes!("../../tests/fixtures/train_line_end_flip_16_0.sav"),
+            include_str!("../../tests/fixtures/parity/train_line_end_flip_16_0.trace"),
+        );
+    }
+
+    #[test]
+    fn train_passes_keep_ids_and_switch_cab() {
+        let raw = include_bytes!("../../tests/fixtures/train_line_end_cab_16_0.sav");
+        compare(
+            raw,
+            include_str!("../../tests/fixtures/parity/train_line_end_cab_16_0.trace"),
+        );
+        let mut state = state_from(raw);
+        let poses = train_consist::consist_unit_poses(&state.vehicles, 2);
+        for backing in [true, false] {
+            train_consist::reverse_by_command(&mut state.vehicles, 0, &state.engine_catalog);
+            assert_eq!(state.vehicles[0].train_driving_backwards(), backing);
+            assert_eq!(train_consist::consist_unit_poses(&state.vehicles, 2), poses);
+        }
+    }
+
+    #[test]
+    fn train_passes_match_all_reservations_including_platform_for_500_ticks() {
+        let mut state = state_from(include_bytes!(
+            "../../tests/fixtures/train_consist_2wagon_pbs_15_3.sav"
+        ));
+        let trace = include_str!("../../tests/fixtures/parity/train_line_end_long_16_0.trace");
+        assert_eq!(trace.lines().count(), 501);
+        for (index, line) in trace.lines().enumerate() {
+            if index != 0 {
+                state.step();
+            }
+            assert_eq!(
+                snapshot(&state, if index == 0 { 0 } else { 2 }),
+                line,
+                "index {index}"
+            );
+        }
     }
 }

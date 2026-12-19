@@ -34,7 +34,7 @@ pub(crate) struct SimClock {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub(crate) struct VisualCaptureFreeze(pub(crate) bool);
 
-fn simulation_step_allowed(capture_freeze: Option<Res<VisualCaptureFreeze>>) -> bool {
+pub(crate) fn simulation_step_allowed(capture_freeze: Option<Res<VisualCaptureFreeze>>) -> bool {
     !capture_freeze.is_some_and(|freeze| freeze.0)
 }
 
@@ -50,7 +50,7 @@ fn refresh_cargo_routing_ready(
         || sim.state.cargo_routing_ready_to_step();
 }
 
-fn cargo_routing_ready(ready: Res<CargoRoutingReady>) -> bool {
+pub(crate) fn cargo_routing_ready(ready: Res<CargoRoutingReady>) -> bool {
     ready.0
 }
 
@@ -88,8 +88,8 @@ fn init_sim_fixed_timestep(
     mut virtual_time: ResMut<Time<Virtual>>,
 ) {
     fixed.set_timestep_hz(SIM_TICK_HZ);
-    // Limitar el tiempo real recuperado por frame a un tick, a velocidad normal.
-    virtual_time.set_max_delta(Duration::from_secs_f64(1.0 / SIM_TICK_HZ));
+    // Hasta conocer el modo de red, mantener el límite conservador.
+    virtual_time.set_max_delta(fixed.timestep());
 }
 
 fn pause_virtual_time(mut virtual_time: ResMut<Time<Virtual>>) {
@@ -100,13 +100,26 @@ fn unpause_virtual_time(mut virtual_time: ResMut<Time<Virtual>>) {
     virtual_time.unpause();
 }
 
-/// Velocidad de la simulación vía `Time<Virtual>` (antes del bucle FixedUpdate).
-fn sync_sim_time_controls(hud: Res<SimHudControls>, mut virtual_time: ResMut<Time<Virtual>>) {
+pub(crate) fn offline_simulation(net: Option<Res<NetworkRuntime>>) -> bool {
+    net.is_none_or(|network| network.role() == NetworkRole::Offline)
+}
+
+/// `OpenTTD` 16 permite hasta cinco intervalos de deriva (`VideoDriver::ALLOWED_DRIFT`).
+/// Bevy limita el tiempo virtual ya escalado. Conservar el presupuesto previo de
+/// avance rápido y mantener intactos los límites de la simulación en red.
+fn sync_sim_time_controls(
+    hud: Res<SimHudControls>,
+    net: Option<Res<NetworkRuntime>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
     let speed = hud.sim_speed.max(0.1);
     virtual_time.set_relative_speed(speed);
-    // Bevy 0.20 limita el delta después de aplicar la velocidad. Escalar el
-    // límite conserva tanto el avance rápido como el tope de lag de 0.19.
-    virtual_time.set_max_delta(Duration::from_secs_f64(1.0 / SIM_TICK_HZ).mul_f32(speed));
+    let budget = if offline_simulation(net) {
+        (5.0 * speed).min(5.0).max(speed)
+    } else {
+        speed
+    };
+    virtual_time.set_max_delta(Duration::from_secs_f64(1.0 / SIM_TICK_HZ).mul_f32(budget));
 }
 
 /// Un paso de simulación por tick fijo (~37 Hz, paridad OpenTTD).
@@ -356,7 +369,7 @@ mod tests {
         use std::time::Duration;
 
         let raw_limit = Duration::from_secs_f64(1.0 / SIM_TICK_HZ);
-        for speed in [0.5, 1.0, 4.0, 8.0] {
+        for (speed, limit) in [(0.5, 2.5), (1.0, 5.0), (4.0, 5.0), (8.0, 8.0)] {
             for raw_delta in [Duration::from_millis(16), Duration::from_secs(1)] {
                 let mut world = World::new();
                 world.init_resource::<Time<Fixed>>();
@@ -374,7 +387,7 @@ mod tests {
                 bevy::time::update_virtual_time(&mut game_time, &mut virtual_time, &real);
                 assert_eq!(
                     virtual_time.delta(),
-                    raw_delta.min(raw_limit).mul_f32(speed),
+                    raw_delta.mul_f32(speed).min(raw_limit.mul_f32(limit)),
                     "speed={speed}, raw_delta={raw_delta:?}"
                 );
                 virtual_time.pause();
@@ -420,9 +433,8 @@ mod tests {
             let elapsed = world.resource::<Time<Virtual>>().elapsed();
             let steps = world.resource::<Steps>().0;
             println!("{hz} Hz, 60 s reales, {elapsed:?} virtuales, {steps}/{target} pasos");
-            // A 30 Hz, permitir recuperar el tiempo perdido cuando se corrija #633.
-            // A 60 y 120 Hz, el reloj ya debe completar todos los pasos de la referencia.
-            assert!((target.min(hz * minute.as_secs())..=target).contains(&steps));
+            assert_eq!(elapsed, minute);
+            assert_eq!(steps, target);
         }
     }
 

@@ -1,0 +1,356 @@
+{
+  "native": "OpenTTD 16.0",
+  "client": "openttdrs 0.1.0-alpha.6 + #633",
+  "resolution": [
+    640,
+    480
+  ],
+  "display": "Xvfb",
+  "warmup_s": 5,
+  "input": [],
+  "system": "Linux",
+  "arch": "x86_64",
+  "save": "mvp_openttd_rich.sav",
+  "sha256": {
+    "native": "7fc23ba3da6337d7fb147675a098c20c8de169e3c8bd5cd94cac335c6cc74b6c",
+    "client": "aeee86dafc80aa35dd23fd77259a62e8f586dfcf9bfe6fa028d53f2f1e81d823",
+    "save": "9461411d07d4c4b770a7e79ea599465db26820c5930592191a4eb584a31383de"
+  },
+  "duration_s": 60,
+  "repeats": 3,
+  "pairs": [
+    {
+      "trial": 1,
+      "hz": 30,
+      "native": {
+        "first_tick": 12534,
+        "last_tick": 14755,
+        "ticks": 2222,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1564,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "4678d238da1f88b03d0e30bac1e2ab5a403956f64f2cb46eca9d30285f8347a5"
+      },
+      "client": {
+        "first_tick": 12523,
+        "last_tick": 14744,
+        "ticks": 2222,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1800,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "c154acfabf71ea6cae4011d69fe596bf30b75a77fdba99fbdaee6a77b1c7515d"
+      },
+      "delta_pct": 0.0
+    },
+    {
+      "trial": 1,
+      "hz": 60,
+      "native": {
+        "first_tick": 12533,
+        "last_tick": 14755,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1897,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "0e510714393044a26b8db3f7b9f1ce5991039f42c5eee99cc37aad24ce8b2797"
+      },
+      "client": {
+        "first_tick": 12523,
+        "last_tick": 14744,
+        "ticks": 2222,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 3600,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "b8a584a59c2c1754389fdae31c07c71a3d86b60b11f3ef613268308744e36de7"
+      },
+      "delta_pct": 0.045
+    },
+    {
+      "trial": 2,
+      "hz": 30,
+      "client": {
+        "first_tick": 12521,
+        "last_tick": 14743,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1800,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "d44a19033a63844157a2bcfecf567b438adaf631ec0fe5624e123a16a2f33604"
+      },
+      "native": {
+        "first_tick": 12533,
+        "last_tick": 14755,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1564,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "a30cf7ca0663adf9382f88a6f625cc5d4df7083660a09022e79f8f2660a01739"
+      },
+      "delta_pct": 0.0
+    },
+    {
+      "trial": 2,
+      "hz": 60,
+      "client": {
+        "first_tick": 12525,
+        "last_tick": 14746,
+        "ticks": 2222,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 3600,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "505f52d7b301134e38bfb7b888ded5aaa03281e6163771b03225aac73667d4bb"
+      },
+      "native": {
+        "first_tick": 12533,
+        "last_tick": 14755,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1895,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "27047bc7b98ed0e42894ba78450f7f54b755db3f7b8f9d5b59162a3b353f14fd"
+      },
+      "delta_pct": 0.045
+    },
+    {
+      "trial": 3,
+      "hz": 30,
+      "native": {
+        "first_tick": 12533,
+        "last_tick": 14755,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1564,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "1575615c000e5f60a1f2108576a3fb19649ab7c431d9d6b04a30d1fde8bea29e"
+      },
+      "client": {
+        "first_tick": 12524,
+        "last_tick": 14745,
+        "ticks": 2222,
+        "jumps": [],
+        "draws": 1800,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1800,
+        "rates": [
+          30
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "85339ebaeef2f7d99424b8832b4fbb8650bc66683ac40ba44220b8deb46e47d4"
+      },
+      "delta_pct": 0.045
+    },
+    {
+      "trial": 3,
+      "hz": 60,
+      "native": {
+        "first_tick": 12533,
+        "last_tick": 14755,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 1895,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "-1280",
+            "7064",
+            "2",
+            "640",
+            "480"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "d63bbd6cf8b3297537fc91bd6d0ada9e34f8883afef8aae626228319e0206d70"
+      },
+      "client": {
+        "first_tick": 12525,
+        "last_tick": 14747,
+        "ticks": 2223,
+        "jumps": [],
+        "draws": 3600,
+        "window": [
+          640,
+          480
+        ],
+        "xdamage": 3599,
+        "rates": [
+          60
+        ],
+        "views": [
+          [
+            "0",
+            "-2006",
+            "1"
+          ]
+        ],
+        "view_count": 1,
+        "raw_sha256": "82afc10bb40cf038001b071c9407f9c1b6c16038757864fa86202c28eb43bfdb"
+      },
+      "delta_pct": 0.0
+    }
+  ],
+  "passed": true,
+  "clock_passed": true,
+  "draw_target_met": true
+}

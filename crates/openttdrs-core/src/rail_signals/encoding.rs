@@ -47,7 +47,7 @@ impl SignalTrack {
     }
 
     #[must_use]
-    const fn from_track_bit(bit: u8) -> Option<Self> {
+    pub(super) const fn from_track_bit(bit: u8) -> Option<Self> {
         match bit {
             RAIL_TB_X => Some(Self::X),
             RAIL_TB_Y => Some(Self::Y),

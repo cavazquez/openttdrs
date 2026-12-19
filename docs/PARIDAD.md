@@ -12,6 +12,8 @@ revisaron las diferencias frente a 15.3 y se abrió el
 [plan de paridad con 16.0](#paridad-con-openttd-160). La
 [auditoría del proyecto](audits/2026-12-19-openttd-16.md) distingue las pruebas
 con el ejecutable oficial, las comparaciones de código y las pruebas pendientes.
+El [plan de jugabilidad y fluidez](#jugabilidad-y-fluidez) cubre desde la primera
+respuesta visible hasta el ritmo de la simulación con muchos vehículos.
 Las capturas, mapas y recorridos históricos conservan su referencia original.
 
 **Antecedente del 2026-09-19** · Se abrió el
@@ -1599,6 +1601,32 @@ incluidos offsets relativos.
 | NewGRF | [#627 Exponer la cantidad de estaciones cercanas en la variable urbana 0x43](https://github.com/cavazquez/openttdrs/issues/627) |
 | Interfaz | [#628 Crear una carpeta desde la ventana de guardado](https://github.com/cavazquez/openttdrs/issues/628) |
 | Partidas | [#629 Distinguir una boya en (0, 0) de un vehículo sin destino al leer el SAV](https://github.com/cavazquez/openttdrs/issues/629) |
+
+### Jugabilidad y fluidez
+
+Las [pruebas de jugabilidad](parity/jugabilidad-16.md) comparan lo que tarda
+en verse una acción, el movimiento de cámara y el avance de la partida.
+Cada tarea tiene un gesto o una observación y un control independiente.
+
+| Área | Tarea y prueba de aceptación |
+| --- | --- |
+| Medición | [#631 Medir de la pulsación F1 al primer cuadro que indica pausa](https://github.com/cavazquez/openttdrs/issues/631) |
+| Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
+| Simulación | [#633 Mantener el ritmo de la partida a velocidad normal cuando baja el refresco](https://github.com/cavazquez/openttdrs/issues/633) |
+| Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
+| Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
+| Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
+| Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
+| Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
+| Construcción | [#639 Hacer que la vista previa del autorraíl siga al cursor](https://github.com/cavazquez/openttdrs/issues/639) |
+| Construcción | [#640 Mostrar la vía recién construida al soltar el ratón](https://github.com/cavazquez/openttdrs/issues/640) |
+| Construcción | [#641 Cancelar un trazado con Escape sin construir al soltar](https://github.com/cavazquez/openttdrs/issues/641) |
+| Selección | [#642 Poder elegir un tren detenido sobre un andén con un clic](https://github.com/cavazquez/openttdrs/issues/642) |
+| Órdenes | [#643 Aceptar cualquier casilla del andén al dar una orden Ir a](https://github.com/cavazquez/openttdrs/issues/643) |
+| Interfaz | [#644 Abrir la lista de trenes sin bloquear la partida de Kale](https://github.com/cavazquez/openttdrs/issues/644) |
+| Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
+| Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
+| Partidas | [#647 Conservar la respuesta de la cámara mientras se guarda un SAV](https://github.com/cavazquez/openttdrs/issues/647) |
 
 <!-- active-parity-backlog:end -->
 

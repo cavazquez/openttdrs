@@ -52,8 +52,9 @@ posterior del usuario abrió la [revisión de conexiones de puentes de Kale](kal
 altura de cabeceras, orden del cimiento y suelo, fase de captura y testigos de
 cruce. Queda aceptada con dos escenas en seis zooms y el presupuesto acordado;
 conserva como pendientes la física nativa completa de puentes y la paridad
-global del renderer. Termina este alcance por indicación del usuario. El
-bloque de FPS continúa aplazado.
+global del renderer. En ese corte se aplazó el trabajo general de FPS.
+El nuevo plan de jugabilidad incluye medidas independientes de respuesta,
+regularidad de los cuadros y avance de la partida.
 
 ## Entrega alpha anterior (cumplida)
 
@@ -133,6 +134,15 @@ Empezar por las reglas que ya tienen un caso acotado y por el acceso a la refere
 2. Proteger los datos importados (#616–#618 y #629) y el final de vía (#619).
 3. Comparar inversiones, adelantamientos y autonomía (#620–#624). Leer primero el alcance del avión en #623.
 4. Validar altura y dibujo de puentes (#625–#626), terreno (#612), ciudades (#627) y guardado (#628).
+
+En [jugabilidad](jugabilidad-16.md), el orden propuesto prioriza las partidas
+con muchos vehículos. Los casos de cámara y selección pueden probarse en pausa
+mientras se prepara la medición de tiempos.
+
+1. Calibrar la respuesta visible (#631), medir tirones con la flota completa (#632) y aislar la velocidad del reloj de simulación (#633).
+2. Repetir la pausa (#646), la apertura de la lista de trenes (#644) y el guardado en marcha (#647) en Kale.
+3. Comprobar arrastre, flechas y zoom (#634–#636), seguimiento del tren (#637–#638) y movimiento de ventanas (#645).
+4. Construir y cancelar vías (#639–#641), seleccionar un tren y asignar una estación (#642–#643).
 
 Los contratos V1 #582–#604 quedan cerrados con su evidencia histórica.
 AIR-POSE, MENU-DIR, MENU-POS y AIR-ORACLE están resueltos en el

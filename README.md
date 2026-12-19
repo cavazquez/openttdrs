@@ -21,7 +21,7 @@ An independent isometric transport simulation inspired by [OpenTTD](https://www.
 
 **AI disclosure:** all code in this repository is AI-generated. I guide the project, make the design decisions, review changes, and run builds and tests.
 
-The current comparison target is [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). See the [compatibility review](docs/audits/2026-12-19-openttd-16.md) for verified cases and open work.
+The current comparison target is [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). See the [compatibility review](docs/audits/2026-12-19-openttd-16.md) for verified cases and open work. The [gameplay test plan](docs/parity/jugabilidad-16.md) covers input response, camera movement and simulation timing with Kale’s full fleet.
 
 ## Gameplay
 

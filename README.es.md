@@ -26,11 +26,11 @@ La alpha pública actual es [`0.1.0-alpha.6`](https://github.com/cavazquez/opent
 
 **Gobierno:** [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [ADRs](docs/adr/)
 
-**Última actualización:** 2026-10-11
+**Última actualización** · 2026-12-19
 
 ---
 
-La referencia actual es [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). La [auditoría de compatibilidad](docs/audits/2026-12-19-openttd-16.md) detalla los casos probados y las tareas abiertas.
+La referencia actual es [OpenTTD 16.0](https://github.com/OpenTTD/OpenTTD/releases/tag/16.0). La [auditoría de compatibilidad](docs/audits/2026-12-19-openttd-16.md) detalla los casos probados y las tareas abiertas. El [plan de jugabilidad](docs/parity/jugabilidad-16.md) propone cómo comparar los controles, la cámara y el ritmo de la partida con la flota completa de Kale.
 
 ## Estado del proyecto
 
@@ -72,19 +72,18 @@ rechazo de `MP_VOID`/preservación de `RoughSnow` en `MAP2`; la cohorte Arctic
 puente con `CheckBridgeSlope`; la generalización a otras semillas, tamaños,
 climas y configuraciones sigue abierta. Los detalles y
 alcances pendientes viven en el [plan continuo de
-paridad](docs/parity/continuous-work-plan.md) y sus matrices; al 2026-09-19 no
-hay [issues de producto abiertos](https://github.com/cavazquez/openttdrs/issues).
+paridad](docs/parity/continuous-work-plan.md) y sus matrices. Cada [tarea abierta](https://github.com/cavazquez/openttdrs/issues)
+tiene una comprobación propia.
 
 **Arranque desde checkout (septiembre 2026):** el atlas OpenGFX 8bpp, la fuente,
 los sonidos y la música están versionados. `cargo run` selecciona el cliente y,
 en el primer inicio, materializa localmente los PNG que necesita la UI desde el
 atlas incluido. No descarga assets ni requiere ejecutar scripts auxiliares.
 
-**Próxima dirección:** no hay una tarea activa. El siguiente corte requiere una
-nueva auditoría y un issue atómico, sin reactivar por defecto brechas de
-raster/SAV/NewGRF o expansión multiclima. Sus límites técnicos siguen
-documentados. Editor #42 ✅ · GameScript-lite #43 ✅ · IA TransCargo ✅
-(Squirrel OOS).
+**Próximas prioridades** · Conservar los datos de las partidas de 16.0,
+comprobar el comportamiento de los vehículos y medir si el juego responde
+como el original. El [listado de tareas](docs/PARIDAD.md#paridad-con-openttd-160)
+separa los cambios de versión de las pruebas de jugabilidad.
 
 ---
 

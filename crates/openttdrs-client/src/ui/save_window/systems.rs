@@ -228,7 +228,7 @@ pub(crate) fn handle_save_window_buttons(
                     if confirm_save(&mut state, &mut hud, &sim, &name_text)
                         && let Some(document) = editor_document.as_deref_mut()
                     {
-                        document.mark_saved();
+                        document.mark_saved(&sim);
                     }
                 }
                 SaveWindowMode::Load => {

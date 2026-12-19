@@ -1,6 +1,8 @@
 //! Barra inferior (fecha, ticker, dinero) y cartel de noticias.
 
 mod history;
+pub(crate) mod newspaper;
+mod press;
 mod setup;
 mod sync;
 
@@ -77,6 +79,7 @@ pub(crate) struct PopupState {
     pub bottom: f32,
     pub target_bottom: f32,
     pub hold_remaining_ms: f32,
+    pub paper_height: Option<f32>,
     pub sliding_in: bool,
     pub entity: Entity,
 }

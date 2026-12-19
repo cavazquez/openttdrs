@@ -5,7 +5,7 @@ use openttdrs_core::{
 };
 
 use crate::camera::{CameraFocusRequest, tile_camera_world_pos};
-use crate::i18n::{Locale, localized_calendar_date};
+use crate::i18n::{Locale, localize_calendar_source};
 use crate::news_prefs::NewsDisplayPrefs;
 use crate::settings::ClientPreferences;
 use crate::state::{EditorSession, SimRunState, SimWorld, sim_is_paused};
@@ -59,7 +59,10 @@ pub(crate) fn sync_status_bar(
     mut cache: Local<StatusBarCache>,
 ) {
     let locale = prefs.locale();
-    let date = localized_calendar_date(locale, sim.state.tick);
+    let date = localize_calendar_source(
+        locale,
+        openttdrs_core::news::format_calendar_date_from_state(&sim.state),
+    );
     let money = format_money(sim.state.economy.money);
     let company_name = active_company_display_name(&sim);
     let company = if editor.active {
@@ -129,7 +132,7 @@ pub(crate) fn sync_status_bar(
             if let Some(ticker) = &news_ui.ticker
                 && let Some(item) = sim.state.news.get(ticker.item_id)
             {
-                *text = Text::new(item.headline.clone());
+                *text = Text::new(super::newspaper::headline(item, &sim.state, locale));
             }
             node.left = Val::Px(-ticker_key.map_or(0.0, |(_, s)| s));
             *vis = Visibility::Visible;
@@ -229,9 +232,16 @@ pub(crate) fn update_news_playback(
     mut news_ui: ResMut<NewsUiState>,
     mut feedback: ResMut<HudBuildFeedback>,
     mut popup_nodes: Query<&mut Node, With<super::NewsPopupRoot>>,
+    mut paper: super::newspaper::PaperAssets,
 ) {
     let dt = time.delta_secs();
-    if sim_is_paused(&run_state) {
+    let paused = sim_is_paused(&run_state);
+    if paused
+        && news_ui
+            .popup
+            .as_ref()
+            .is_none_or(|p| p.paper_height.is_none())
+    {
         return;
     }
 
@@ -277,7 +287,7 @@ pub(crate) fn update_news_playback(
         );
     }
 
-    if news_ui.popup.is_none() {
+    if !paused && news_ui.popup.is_none() {
         while let Some(id) = news_ui.waiting_full.pop_front() {
             let Some(item) = sim.state.news.get(id).cloned() else {
                 continue;
@@ -292,6 +302,15 @@ pub(crate) fn update_news_playback(
                     &mut feedback,
                     time.elapsed_secs(),
                 );
+                continue;
+            }
+            if let NewsReference::Arrival { vehicle, .. } = item.reference {
+                if sim.state.vehicles.iter().any(|v| v.id == vehicle) {
+                    news_ui.popup = Some(paper.spawn(&mut commands, &item, &sim.state));
+                    news_ui.shown_full.insert(id);
+                    feedback.pending_news_applause = true;
+                    break;
+                }
                 continue;
             }
             let preview_engine_id = preview_engine_id_for_news(&sim.state, &item);
@@ -310,7 +329,24 @@ pub(crate) fn update_news_playback(
     let mut popup_despawn: Option<Entity> = None;
     let mut popup_layout: Option<(Entity, f32)> = None;
     if let Some(popup) = news_ui.popup.as_mut() {
-        if popup.sliding_in {
+        if let Some(height) = popup.paper_height {
+            let exists =
+                sim.state
+                    .news
+                    .get(popup.item_id)
+                    .is_some_and(|item| match item.reference {
+                        NewsReference::Arrival {
+                            vehicle, station, ..
+                        } => {
+                            sim.state.vehicles.iter().any(|v| v.id == vehicle)
+                                && sim.state.stations.iter().any(|s| s.pos == station)
+                        }
+                        _ => false,
+                    });
+            if !exists || super::newspaper::advance(popup, height, paper.elapsed_ms(dt)) {
+                popup_despawn = Some(popup.entity);
+            }
+        } else if popup.sliding_in {
             popup.bottom += super::POPUP_SLIDE_SPEED * dt;
             if popup.bottom >= popup.target_bottom {
                 popup.bottom = popup.target_bottom;
@@ -337,6 +373,9 @@ pub(crate) fn update_news_playback(
         node.bottom = Val::Px(bottom);
     }
 
+    if paused {
+        return;
+    }
     if news_ui.popup.is_none() && news_ui.ticker.is_none() {
         while let Some(id) = news_ui.waiting_ticker.pop_front() {
             let Some(item) = sim.state.news.get(id) else {
@@ -533,12 +572,17 @@ fn spawn_news_popup(
         bottom: -220.0,
         target_bottom,
         hold_remaining_ms: 0.0,
+        paper_height: None,
         sliding_in: true,
         entity,
     });
 
     match item.news_type {
-        NewsType::FirstCargoDelivered | NewsType::FirstVehicleRunning | NewsType::NewVehicles => {
+        NewsType::ArrivalCompany
+        | NewsType::ArrivalOther
+        | NewsType::FirstCargoDelivered
+        | NewsType::FirstVehicleRunning
+        | NewsType::NewVehicles => {
             feedback.pending_news_applause = true;
             info!(
                 "noticias: id={} tipo={:?}; popup con sonido",
@@ -599,6 +643,13 @@ pub(crate) fn focus_news_reference(
 ) {
     match reference {
         NewsReference::None => {}
+        NewsReference::Arrival {
+            vehicle, station, ..
+        } => {
+            let position = super::newspaper::vehicle_position(sim, vehicle, 0.0)
+                .unwrap_or_else(|| tile_camera_world_pos(&sim.state.map, station));
+            focus.target = Some(position);
+        }
         NewsReference::Tile(coord) => {
             focus.target = Some(tile_camera_world_pos(&sim.state.map, coord));
             selected.pos = Some(coord);
@@ -639,6 +690,8 @@ pub(crate) fn handle_news_popup_focus(
 }
 
 pub(crate) fn handle_news_popup_close(
+    keys: Res<ButtonInput<KeyCode>>,
+    keyboard_capture: crate::ui::KeyboardCapture,
     mut news_ui: ResMut<NewsUiState>,
     mut interaction_q: Query<
         &UiInteraction,
@@ -646,6 +699,13 @@ pub(crate) fn handle_news_popup_close(
     >,
     mut commands: Commands,
 ) {
+    if keys.just_pressed(KeyCode::Space)
+        && !keyboard_capture.active()
+        && let Some(popup) = news_ui.popup.take()
+    {
+        commands.entity(popup.entity).despawn();
+        return;
+    }
     for interaction in &mut interaction_q {
         if *interaction != UiInteraction::Pressed {
             continue;
@@ -958,6 +1018,7 @@ mod tests {
                 bottom: 0.0,
                 target_bottom: 0.0,
                 hold_remaining_ms: 0.0,
+                paper_height: None,
                 sliding_in: false,
                 entity: button,
             }),

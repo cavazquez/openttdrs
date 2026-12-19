@@ -712,7 +712,7 @@ fn try_unload_aircraft_mail_packets(
         return false;
     };
     let station_pos = state.stations[station_idx].pos;
-    state.stations[station_idx].mark_vehicle_of_type(VehicleKind::Aircraft);
+    crate::news::first_arrival(state, vehicle_idx, station_idx);
     let unload_type = state.vehicles[vehicle_idx]
         .orders
         .get(state.vehicles[vehicle_idx].current_order)
@@ -1129,7 +1129,7 @@ fn unload_vehicles_impl<const PROFILE: bool>(
         // `Station::had_vehicle_of_type` se actualiza al prestar servicio,
         // incluso si la descarga termina siendo rechazada por aceptación,
         // orden o capacidad. Es el historial que consume NewGRF 0x8A.
-        state.stations[station_idx].mark_vehicle_of_type(state.vehicles[i].kind);
+        crate::news::first_arrival(state, order_vehicle_idx, station_idx);
         drop(selection_span);
         let staging_span = profile.span::<PROFILE>(UnloadPhase::Staging);
         // CargoDist / P2.19: `PrepareUnload` + `Stage` (TRANSFER/DELIVER/KEEP).
@@ -1686,9 +1686,11 @@ pub(super) fn load_vehicles(
         if !station_matches_current_order(&state.vehicles[order_vehicle_idx], station.pos) {
             continue;
         }
-        state.stations[station_idx].mark_vehicle_of_type(vehicle_kind);
         let physically_at =
             station_index_at_vehicle(state, &state.vehicles[i]) == Some(station_idx);
+        if physically_at {
+            crate::news::first_arrival(state, order_vehicle_idx, station_idx);
+        }
 
         if unloaded_this_tick[i] {
             continue;
@@ -3222,6 +3224,17 @@ fn vehicle_at_cached_station(
         })
         .flatten();
     station::vehicle_physically_at_station_with_footprint(&state.map, vehicle, station, footprint)
+}
+
+/// Busca la estación física una sola vez al comenzar el servicio.
+pub(super) fn station_arrival(state: &mut GameState, index: usize) {
+    let v = &state.vehicles[index];
+    if !v.crashed
+        && v.is_consist_head()
+        && let Some(station) = station_index_at_vehicle(state, v)
+    {
+        crate::news::first_arrival(state, index, station);
+    }
 }
 
 fn station_index_at_vehicle(state: &GameState, vehicle: &crate::Vehicle) -> Option<usize> {

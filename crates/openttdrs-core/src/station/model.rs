@@ -671,14 +671,17 @@ impl Station {
     /// Los valores siguen `station_type.h` de `OpenTTD`: el bit cero queda
     /// libre y los tipos de vehículo comienzan en el bit 1.
     pub fn mark_vehicle_of_type(&mut self, kind: VehicleKind) {
-        let bit = match kind {
+        self.had_vehicle_of_type |= Self::vehicle_type_bit(kind);
+    }
+
+    pub(crate) const fn vehicle_type_bit(kind: VehicleKind) -> u16 {
+        match kind {
             VehicleKind::Train => 1_u16 << 1,
             VehicleKind::Bus | VehicleKind::Tram => 1_u16 << 2,
             VehicleKind::Truck => 1_u16 << 3,
             VehicleKind::Aircraft => 1_u16 << 4,
             VehicleKind::Ship => 1_u16 << 5,
-        };
-        self.had_vehicle_of_type |= bit;
+        }
     }
 
     /// Devuelve el spec `NewGRF` aplicado a una tesela vial de la estación.

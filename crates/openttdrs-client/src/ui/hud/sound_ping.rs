@@ -64,7 +64,7 @@ pub(crate) fn load_hud_sfx(
     }
     handles.error = Some(asset_server.load("assets/sounds/hud_soft.wav"));
     handles.news_ticker = Some(asset_server.load("assets/sounds/news_ticker.wav"));
-    handles.news_applause = Some(asset_server.load("assets/sounds/news_applause.wav"));
+    handles.news_applause = Some(asset_server.load(openttdrs_core::SoundId::Applause.asset_path()));
     handles.news_chime = Some(asset_server.load("assets/sounds/news_chime.wav"));
     *done = true;
 }

@@ -42,6 +42,7 @@ pub(crate) struct NewsHistoryRow {
 #[derive(Default)]
 pub(crate) struct NewsHistoryListCache {
     entries: Vec<(u64, NewsDisplayMode)>,
+    locale: crate::i18n::Locale,
 }
 
 fn history_entries(sim: &SimWorld, news_prefs: &NewsDisplayPrefs) -> Vec<(u64, NewsDisplayMode)> {
@@ -121,6 +122,7 @@ pub(crate) fn sync_news_history_window(
     children_q: Query<&Children>,
     mut commands: Commands,
     mut cache: Local<NewsHistoryListCache>,
+    prefs: Option<Res<crate::settings::ClientPreferences>>,
     asset_server: Res<AssetServer>,
 ) {
     let Some((_, mut vis)) = root_q
@@ -137,9 +139,14 @@ pub(crate) fn sync_news_history_window(
     *vis = Visibility::Visible;
 
     let entries = history_entries(&sim, &news_prefs);
-    if entries == cache.entries {
+    let locale = prefs
+        .as_deref()
+        .map(crate::settings::ClientPreferences::locale)
+        .unwrap_or_default();
+    if entries == cache.entries && cache.locale == locale {
         return;
     }
+    cache.locale = locale;
     cache.entries.clone_from(&entries);
 
     let Ok(list_root) = list_roots.single() else {
@@ -172,7 +179,7 @@ pub(crate) fn sync_news_history_window(
                 continue;
             };
             let date = item.date_label();
-            let headline = truncate_headline(&item.headline);
+            let headline = truncate_headline(&super::newspaper::headline(item, &sim.state, locale));
             let mode = display_mode_tag(display);
             list.spawn((
                 UiButton,

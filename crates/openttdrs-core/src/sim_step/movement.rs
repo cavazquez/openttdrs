@@ -104,6 +104,7 @@ fn tick_aircraft_phases_impl(state: &mut GameState, only_aircraft: bool) {
             continue;
         }
         let previous_phase = state.vehicles[i].aircraft_phase;
+        let at_stand = state.vehicles[i].airport_loading_stand_reached;
         let prev_pos = state.vehicles[i].airport_pos;
         let prev_fta = state.vehicles[i].airport_fta_active;
         let ev = tick_aircraft_phase_with_catalog_and_plane_speed(
@@ -113,6 +114,9 @@ fn tick_aircraft_phases_impl(state: &mut GameState, only_aircraft: bool) {
             &state.engine_catalog,
             state.construction.plane_speed,
         );
+        if !at_stand && state.vehicles[i].airport_loading_stand_reached {
+            super::cargo_transfer::station_arrival(state, i);
+        }
         let id = state.vehicles[i].id;
         let at = state.vehicles[i].pos;
         // `AircraftLandAirplane` dispara `AirplaneTouchdown` al entrar en el
@@ -381,6 +385,7 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 && state.vehicles[i].awaiting_load_window
                 && !state.vehicles[i].crashed
             {
+                super::cargo_transfer::station_arrival(state, i);
                 super::trigger_road_stop_animation_at(
                     state,
                     state.vehicles[i].pos,
@@ -673,10 +678,11 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                     kind: vehicle_kind,
                 });
         }
-        if vehicle_kind == VehicleKind::Train
-            && state.vehicles[i].is_consist_head()
-            && !was_waiting_for_station_load
-            && state.vehicles[i].awaiting_load_window
+        let just_arrived = !was_waiting_for_station_load && state.vehicles[i].awaiting_load_window;
+        if just_arrived {
+            super::cargo_transfer::station_arrival(state, i);
+        }
+        if vehicle_kind == VehicleKind::Train && state.vehicles[i].is_consist_head() && just_arrived
         {
             // `Train::BeginLoading`: OpenTTD dispara CB140 justo después de
             // abrir la carga de la llegada, con alcance TA_PLATFORM.

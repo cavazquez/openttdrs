@@ -401,6 +401,8 @@ pub(super) struct RemapMapVisualsRequest {
 #[derive(Resource, Default)]
 pub(crate) struct RemapMapVisualsPending {
     priority: RemapRequestPriority,
+    /// Small secondary viewport, independent of the distance to the main one.
+    pub(super) paper_chunks: HashSet<(u32, u32)>,
     sync_camera: bool,
     /// Chunks a regenerar in-place (construcción dentro del viewport ya cargado).
     refresh_chunks: HashSet<(u32, u32)>,
@@ -414,6 +416,25 @@ pub(crate) struct RemapMapVisualsPending {
 }
 
 impl RemapMapVisualsPending {
+    pub(crate) fn set_news_view(&mut self, center: Option<Vec2>, size: Vec2, (mw, mh): (u32, u32)) {
+        if center.is_none() && self.paper_chunks.is_empty() {
+            return;
+        }
+        let chunks = center
+            .filter(|_| large_map_viewport_cull_enabled(mw, mh))
+            .map(|pos| {
+                let bounds = crate::render::viewport::ortho_visible_tile_bounds(
+                    pos, 1.0, size.x, size.y, mw, mh, 4,
+                );
+                chunks_in_bounds(bounds)
+            })
+            .unwrap_or_default();
+        if self.paper_chunks != chunks {
+            self.paper_chunks = chunks;
+            self.request_incremental();
+        }
+    }
+
     /// Encola trabajo incremental sin degradar una petición completa existente.
     pub(crate) fn request_incremental(&mut self) {
         self.priority = self.priority.max(RemapRequestPriority::Incremental);
@@ -663,6 +684,23 @@ mod tests {
         RemapMapVisualsPending, flat_water_raster_footprint, sync_flat_water_raster_footprint,
     };
     use crate::render::{TileViewportBounds, chunks_in_bounds};
+
+    #[test]
+    fn news_view_needs_only_the_local_chunks_until_closed() {
+        let mut pending = RemapMapVisualsPending::default();
+        let size = Vec2::new(426.0, 70.0);
+        let position = Some(Vec2::new(0.0, -8192.0));
+        pending.set_news_view(position, size, (512, 512));
+        assert!((1..=9).contains(&pending.paper_chunks.len()));
+        assert!(pending.take_request().is_some_and(|request| !request.full));
+        pending.set_news_view(position, size, (512, 512));
+        assert!(!pending.is_pending());
+        pending.set_news_view(None, size, (512, 512));
+        assert!(pending.paper_chunks.is_empty());
+        assert!(pending.take_request().is_some_and(|request| !request.full));
+        pending.set_news_view(position, size, (64, 64));
+        assert!(!pending.is_pending());
+    }
 
     #[test]
     fn remap_requests_are_monotonic_and_keep_all_pending_work() {

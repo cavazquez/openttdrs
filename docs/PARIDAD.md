@@ -14,6 +14,8 @@ revisaron las diferencias frente a 15.3 y se abrió el
 con el ejecutable oficial, las comparaciones de código y las pruebas pendientes.
 El [plan de jugabilidad y fluidez](#jugabilidad-y-fluidez) cubre desde la primera
 respuesta visible hasta el ritmo de la simulación con muchos vehículos.
+El [diario de primeras llegadas](parity/primeras-llegadas-16.md) incluye la
+comparación del marco y del seguimiento de la locomotora en Sonwood Oeste.
 Las capturas, mapas y recorridos históricos conservan su referencia original.
 
 **Antecedente del 2026-09-19** · Se abrió el

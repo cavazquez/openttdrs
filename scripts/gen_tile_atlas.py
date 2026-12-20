@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import os
 import re
 import sys
@@ -62,6 +63,35 @@ def shelf_pack(items):
         x += w + 2 * PAD
         shelf_h = max(shelf_h, h + 2 * PAD)
     return placed, page + 1
+
+
+# Place new groups in available row tails first. Repacking the original
+# shelves changes normalized texture coordinates at half-texel zooms.
+EXTENSIONS = ("vehicle_wagon_iron_ore_",)
+
+
+def extend_shelves(placed, items, dimensions):
+    """Use the padding-safe space at row ends before adding a new page."""
+    rows = {}
+    for key, (page, x, y) in placed.items():
+        w, h = dimensions[key].size
+        end, height = rows.get((page, y), (0, 0))
+        rows[(page, y)] = max(end, x + w + PAD), max(height, h)
+    overflow = []
+    for key, w, h in items:
+        for row, (end, height) in rows.items():
+            if h <= height and end + w + 2 * PAD <= PAGE_W:
+                page, y = row
+                placed[key] = (page, end + PAD, y)
+                rows[row] = (end + w + 2 * PAD, height)
+                break
+        else:
+            overflow.append((key, w, h))
+    if overflow:
+        first = max((page for page, _ in rows), default=-1) + 1
+        extra, _ = shelf_pack(overflow)
+        for key, (page, x, y) in extra.items():
+            placed[key] = (page + first, x, y)
 
 
 def assets_available() -> bool:
@@ -107,18 +137,28 @@ def build_atlas():
 
     unique: dict[str, Image.Image] = {}
     name_to_hash: dict[str, str] = {}
+    base = set()
     for f in files:
-        data = (TILES_DIR / f).read_bytes()
-        h = hashlib.sha1(data).hexdigest()
+        # The client can rematerialize a tile with a different PNG encoder.
+        # Canonicalize encoding before ordering, keeping the Pillow layout
+        # used by the original extraction scripts.
+        with Image.open(TILES_DIR / f) as source:
+            image = source.convert("RGBA")
+        data = io.BytesIO()
+        image.save(data, format="PNG")
+        h = hashlib.sha1(data.getvalue()).hexdigest()
         name_to_hash[f] = h
-        if h not in unique:
-            unique[h] = Image.open(TILES_DIR / f).convert("RGBA")
+        unique.setdefault(h, image)
+        if not f.startswith(EXTENSIONS):
+            base.add(h)
 
     items = sorted(
         ((h, im.width, im.height) for h, im in unique.items()),
         key=lambda t: (-t[2], -t[1], t[0]),
     )
-    placed, page_count = shelf_pack(items)
+    placed, _ = shelf_pack(item for item in items if item[0] in base)
+    extend_shelves(placed, (item for item in items if item[0] not in base), unique)
+    page_count = 1 + max(page for page, _, _ in placed.values())
 
     used_h = [0] * page_count
     for h, im in unique.items():
@@ -143,7 +183,7 @@ def build_atlas():
     for h in unique:
         hashes_by_page[placed[h][0]].append(h)
     for lst in hashes_by_page:
-        lst.sort()
+        lst.sort(key=lambda key: (key not in base, key))
 
     rects = []
     rect_index: dict[str, int] = {}

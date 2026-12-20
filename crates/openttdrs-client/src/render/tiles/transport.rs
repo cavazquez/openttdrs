@@ -2937,6 +2937,14 @@ fn spawn_custom_rail_sprite(
     }
 }
 
+// DrawTrackBits emite el balasto, los rieles y luego las reservas.
+// En la banda de suelo (-100), 0.0004 * 0.001 se
+// redondeaba al mismo f32 y el orden dependía de qué entidades se reciclaran.
+// 0.02 * 0.001 supera dos ULP en esa banda y deja margen hasta la próxima fila.
+fn rail_track_layer(index: usize) -> f32 {
+    0.02 * (1 + index) as f32
+}
+
 /// Conserva el ancla NFO de una capa ferroviaria, pero la entrega al
 /// pase de suelo cuando no existe una fundación activa.
 #[inline]
@@ -3169,7 +3177,6 @@ pub(crate) fn spawn_rail_tile(
         collect_rail_pbs_reservation_draws(render_tb, reservation_bits, tileh, rail_type)
     });
     let mut track_layer_index = 0_usize;
-    let mut pbs_layer_index = 0_usize;
     for pass_index in 0..pass_count {
         if let Some(upper_ground) = rail_upper_halftile_ground_draw(
             rail_uses_overlay,
@@ -3226,7 +3233,7 @@ pub(crate) fn spawn_rail_tile(
                         ctx,
                         resolved,
                         pass_base_z[pass_index],
-                        0.02,
+                        rail_track_layer(track_layer_index),
                         0,
                         pass_halftile_corner[pass_index],
                         pass_half_h[pass_index],
@@ -3235,12 +3242,12 @@ pub(crate) fn spawn_rail_tile(
                         "rail-newgrf-ground-complete",
                         image,
                     );
+                    track_layer_index += 1;
                     custom_track_drawn = true;
                 }
             }
         }
         if rail_uses_overlay && !no_sprite_combine {
-            let mut custom_draws = 0_usize;
             if let Some(spec) = underlay_spec {
                 custom_ground_complete = true;
                 for offset in rail_custom_underlay_offsets(
@@ -3271,7 +3278,7 @@ pub(crate) fn spawn_rail_tile(
                         ctx,
                         resolved,
                         pass_base_z[pass_index],
-                        0.02 + custom_draws as f32 * 0.0004,
+                        rail_track_layer(track_layer_index),
                         rail_custom_track_extra_y(offset, pass_tileh[pass_index]),
                         pass_halftile_corner[pass_index],
                         pass_half_h[pass_index],
@@ -3280,7 +3287,7 @@ pub(crate) fn spawn_rail_tile(
                         "rail-newgrf-underlay",
                         offset,
                     );
-                    custom_draws += 1;
+                    track_layer_index += 1;
                 }
             }
             if custom_ground_complete && let Some(spec) = overlay_spec {
@@ -3309,7 +3316,7 @@ pub(crate) fn spawn_rail_tile(
                         ctx,
                         resolved,
                         pass_base_z[pass_index],
-                        0.02 + custom_draws as f32 * 0.0004,
+                        rail_track_layer(track_layer_index),
                         rail_custom_track_extra_y(offset, pass_tileh[pass_index]),
                         pass_halftile_corner[pass_index],
                         pass_half_h[pass_index],
@@ -3318,7 +3325,7 @@ pub(crate) fn spawn_rail_tile(
                         "rail-newgrf-overlay",
                         offset,
                     );
-                    custom_draws += 1;
+                    track_layer_index += 1;
                 }
             }
         }
@@ -3348,7 +3355,7 @@ pub(crate) fn spawn_rail_tile(
                     track_layer_index += 1;
                     continue;
                 };
-                let z = 0.02 + track_layer_index as f32 * 0.0004;
+                let z = rail_track_layer(track_layer_index);
                 let offset = rail_ghost_overlay_offset(sid);
                 let base = full_tile_sprite_pos_half(
                     ctx.tx_i32(),
@@ -3430,7 +3437,7 @@ pub(crate) fn spawn_rail_tile(
                         ctx,
                         resolved,
                         pass_base_z[pass_index],
-                        0.026 + pbs_layer_index as f32 * 0.0004,
+                        rail_track_layer(track_layer_index),
                         extra_y,
                         pass_halftile_corner[pass_index],
                         pass_half_h[pass_index],
@@ -3439,12 +3446,12 @@ pub(crate) fn spawn_rail_tile(
                         "rail-newgrf-pbs",
                         offset,
                     );
-                    pbs_layer_index += 1;
+                    track_layer_index += 1;
                     continue;
                 }
                 record_rail_pbs_trace(sid, !assets.has_exact_pbs_rail_sprite(sid), mode, extra_y);
                 let Some(img) = assets.pbs_rail_sprite(sid) else {
-                    pbs_layer_index += 1;
+                    track_layer_index += 1;
                     continue;
                 };
                 let offset = rail_pbs_reservation_offset(sid);
@@ -3452,7 +3459,7 @@ pub(crate) fn spawn_rail_tile(
                 // La reserva tiene su propio anclaje NFO relativo al vértice
                 // norte. El centro del terreno inclinado desplazaría también
                 // la reserva al variar la altura del sprite de suelo.
-                let z = 0.026 + pbs_layer_index as f32 * 0.0004;
+                let z = rail_track_layer(track_layer_index);
                 let base =
                     full_tile_sprite_pos(ctx.tx_i32(), ctx.ty_i32(), pass_base_z[pass_index], z);
                 let position = base + Vec3::new(offset.x, offset.y + bevy_extra_y, 0.0);
@@ -3475,7 +3482,7 @@ pub(crate) fn spawn_rail_tile(
                         Transform::from_translation(rail_ground_pass_position(position, ctx, z)),
                     ));
                 }
-                pbs_layer_index += 1;
+                track_layer_index += 1;
             }
         }
         if foundation_after_pass == Some(pass_index) {
@@ -3862,6 +3869,21 @@ mod tests {
             0x03,
             "un puente vial electrificado debe contar como vecino de MayHaveRoad"
         );
+    }
+
+    #[test]
+    fn junction_ballast_rails_and_reservations_have_distinct_ground_depths() {
+        for (x, y) in [(0, 0), (58, 6), (58, 7), (2047, 2047), (4095, 4095)] {
+            let depth = |layer| super::ground_draw_z(x, y, layer);
+            let mut prev = depth(0.001);
+            // Base, seis piezas, reserva y segunda pasada de media losa.
+            for i in 0..28 {
+                let z = depth(super::rail_track_layer(i));
+                assert!(prev < z, "capa {i} sobre ({x}, {y})");
+                prev = z;
+            }
+            assert!(prev < super::ground_draw_z(x + 1, y, 0.0));
+        }
     }
 
     #[test]

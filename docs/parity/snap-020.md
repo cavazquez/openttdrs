@@ -33,6 +33,10 @@ es menos de 1.000 píxeles que empeoran por escala, sin descontar mejoras.
 
 ## Diferencia acumulada desde la revisión 6
 
+El [seguimiento posterior al paquete](kale-junction-16.md) identifica la causa,
+registra las nuevas capturas y añade controles por objeto. Las cifras que
+siguen corresponden al Snap publicado.
+
 En puentes, al tomar como base el Snap 0.1.0-alpha.6, empeoran 0, 0, 0, 646,
 542 y 1.492 píxeles respectivamente en el cliente corregido. La última
 escala supera el límite. Al repetir la toma de la revisión 6, el único

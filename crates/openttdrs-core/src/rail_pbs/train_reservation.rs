@@ -35,37 +35,28 @@ pub const MAX_INCREMENTAL_PBS_REFRESHES: usize = 8;
 /// invertir en el extremo de la línea.
 #[must_use]
 pub fn vehicle_segment_requires_path_reserve(map: &Map, vehicle: &Vehicle) -> bool {
-    let route: Vec<_> = std::iter::once(vehicle.pos)
-        .chain(vehicle.path.iter().copied().take(16))
-        .collect();
-    // Una estación es una posición segura: un path que la atraviesa no debe
-    // activar PBS para señales que están detrás del andén. `TrainController`
-    // corta allí la ruta efectiva y puede dejar el tren cargando antes de
-    // volver a pedir una reserva.
-    route
-        .windows(2)
+    // Al salir del andén OpenTTD consulta el segmento hasta la primera
+    // señal. El límite local de 16 teselas puede cortar en plena recta,
+    // antes de ver el PBS que protege las agujas de la estación.
+    let leaving_platform = map.get_kind(vehicle.pos) == Some(TileKind::Station);
+    let limit = if leaving_platform {
+        MAX_TRAIN_RESERVATION_LEN
+    } else {
+        16
+    };
+    std::iter::once(&vehicle.pos)
+        .chain(&vehicle.path)
+        .zip(&vehicle.path)
+        .take(limit)
         .enumerate()
-        .take_while(|(index, window)| {
-            *index == 0
-                || !map
-                    .get(window[0])
-                    .is_some_and(|tile| tile.kind == TileKind::Station)
-        })
-        .any(|(_, window)| {
-            let [from, to] = window else {
-                return false;
-            };
-            let Some(tile) = map.get(*from) else {
-                return false;
-            };
+        .take_while(|(i, (from, _))| *i == 0 || map.get_kind(**from) != Some(TileKind::Station))
+        .find_map(|(_, (from, to))| {
+            let tile = map.get(*from)?;
             if tile.kind != TileKind::Rail || !crate::rail_signals::rail_tile_is_signals(tile.m5) {
-                return false;
+                return None;
             }
-            let Some(step_track) = track_on_departure_tile(map, *from, *to)
-                .or_else(|| track_for_rail_step(map, *from, *to))
-            else {
-                return false;
-            };
+            let step_track = track_on_departure_tile(map, *from, *to)
+                .or_else(|| track_for_rail_step(map, *from, *to))?;
             let opposing_oneway =
                 crate::rail_signals::dir_from_to(*from, *to).is_some_and(|exit_dir| {
                     matches!(
@@ -74,23 +65,23 @@ pub fn vehicle_segment_requires_path_reserve(map: &Map, vehicle: &Vehicle) -> bo
                     )
                 });
             if opposing_oneway {
-                return true;
+                return Some(true);
             }
             let rails = tile.m5 & 0x3F;
             crate::rail_signals::signal_bits_for_exit(map, *from, *to)
                 .into_iter()
-                .any(|bit| {
-                    tile.m3 & (0x10 << bit) != 0
-                        && crate::rail_signals::signal_track_for_bit(rails, bit).is_some_and(
-                            |track| {
-                                track.track_bit() & step_track != 0
-                                    && crate::rail_signals::is_pbs_signal_type(
-                                        crate::rail_signals::signal_type_for_track(tile.m2, track),
-                                    )
-                            },
-                        )
+                .find_map(|bit| {
+                    let track = crate::rail_signals::signal_track_for_bit(rails, bit)?;
+                    if track.track_bit() & step_track == 0 {
+                        return None;
+                    }
+                    let pbs = crate::rail_signals::is_pbs_signal_type(
+                        crate::rail_signals::signal_type_for_track(tile.m2, track),
+                    );
+                    (pbs || leaving_platform).then_some(pbs)
                 })
         })
+        .unwrap_or(false)
 }
 
 /// Calcula la reserva de un tren sin mutar el mapa global de reservas.
@@ -278,9 +269,10 @@ pub(super) fn reservation_ends_at_safe_wait_steps(
         .iter()
         .position(|&c| c == last.tile)
         .and_then(|i| full.get(i + 1).copied());
-    let passed_path = reserved
-        .iter()
-        .any(|s| tile_has_any_pbs_signal(map, s.tile));
+    let passed_path = map.get_kind(pos) == Some(TileKind::Station)
+        || reserved
+            .iter()
+            .any(|s| tile_has_any_pbs_signal(map, s.tile));
     is_safe_waiting_position(map, last.tile, next, passed_path)
 }
 
@@ -414,7 +406,8 @@ fn extend_reservation_along_path(
     path_skip: usize,
     occupancy: Option<&TrainOccupancyIndex>,
 ) -> bool {
-    let mut passed_path = tile_has_any_pbs_signal(map, *cur);
+    let mut passed_path =
+        tile_has_any_pbs_signal(map, *cur) || map.get_kind(*cur) == Some(TileKind::Station);
     for (i, &next) in path.iter().enumerate().skip(path_skip) {
         if out.len() >= MAX_TRAIN_RESERVATION_LEN {
             break;
@@ -507,6 +500,7 @@ fn merge_consist_footprint(
     vehicles: &[Vehicle],
     fleet: &crate::fleet_index::FleetIndex,
     head_id: u32,
+    previous: &[ReservedRailStep],
     reserved: Vec<ReservedRailStep>,
 ) -> Vec<ReservedRailStep> {
     // Una lista vacía significa que el segmento actual no requiere PBS
@@ -518,12 +512,13 @@ fn merge_consist_footprint(
         return reserved;
     }
     let occupied = crate::train_consist::consist_occupied_tiles_indexed(vehicles, fleet, head_id);
-    merge_occupied_tiles(map, occupied, reserved)
+    merge_occupied_tiles(map, occupied, previous, reserved)
 }
 
 fn merge_occupied_tiles(
     map: &Map,
     occupied: Vec<TileCoord>,
+    previous: &[ReservedRailStep],
     mut reserved: Vec<ReservedRailStep>,
 ) -> Vec<ReservedRailStep> {
     if reserved.is_empty() {
@@ -538,12 +533,13 @@ fn merge_occupied_tiles(
             continue;
         }
         let tb = rail_traversal_bits(map, tile);
-        let track = (0..6u8)
-            .find_map(|i| {
-                let bit = 1_u8 << i;
-                if tb & bit != 0 { Some(bit) } else { None }
-            })
-            .unwrap_or(tb & 0x3F);
+        // FollowTrainReservation elimina los pasos detrás de la cabeza.
+        // Mientras la cola siga allí, conserva la pieza elegida al entrar
+        // siempre que siga existiendo. Una aguja puede tener varias salidas.
+        let track = previous
+            .iter()
+            .find(|step| step.tile == tile && step.track.is_power_of_two() && tb & step.track != 0)
+            .map_or_else(|| tb.isolate_lowest_one(), |step| step.track);
         if track != 0 {
             reserved.push(ReservedRailStep::new(tile, track));
         }
@@ -604,7 +600,7 @@ pub fn update_train_reservations_with_wormholes(
             map, vehicles, i, &global, settings, wormholes,
         );
         let reserved = follow_train_reservation(&previous, reserved, &vehicles[i]);
-        let reserved = merge_consist_footprint(map, vehicles, &fleet, head_id, reserved);
+        let reserved = merge_consist_footprint(map, vehicles, &fleet, head_id, &previous, reserved);
         for step in &reserved {
             global.insert(*step);
         }
@@ -787,11 +783,11 @@ pub(crate) fn update_reservations_indexed(
             // `TrainLocoHandler` hace rollback si el intento periódico no
             // consigue una posición segura; no deja publicada la extensión
             // parcial que haya recorrido `ChooseTrainTrack`.
-            previous
+            previous.clone()
         } else {
             follow_train_reservation(&previous, reserved, &vehicles[i])
         };
-        let reserved = merge_consist_footprint(map, vehicles, fleet, head_id, reserved);
+        let reserved = merge_consist_footprint(map, vehicles, fleet, head_id, &previous, reserved);
         global.extend(reserved.iter().copied());
         vehicles[i].reserved_steps = reserved;
         refreshed += 1;
@@ -831,7 +827,7 @@ fn prune_train_reservation_to_active_path(
                 || path_tiles.contains(&step.tile)
         });
     }
-    merge_occupied_tiles(map, occupied, retained)
+    merge_occupied_tiles(map, occupied, &[], retained)
 }
 
 fn train_reservation_needs_refresh(

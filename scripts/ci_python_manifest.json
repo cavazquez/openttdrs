@@ -128,6 +128,7 @@
     "scripts/gameplay_x11.py",
     "scripts/compare_pause.py",
     "scripts/compare_kale_train_16.py",
+    "scripts/compare_kale_junction_16.py",
     "scripts/compare_kale_drag.py",
     "scripts/run_kale_gpu.py",
     "scripts/test_kale_gameplay_traces.py",

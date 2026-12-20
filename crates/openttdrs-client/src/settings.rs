@@ -357,6 +357,9 @@ impl ClientPreferences {
     }
 
     fn with_env_overrides(mut prefs: Self) -> Self {
+        if let Some(path) = config::env_string("OPENTTDRS_JSON_SAVE") {
+            prefs.json_save_path = path;
+        }
         if config::env_flag("OPENTTDRS_GIZMOS") {
             prefs.show_debug_gizmos = true;
         }
@@ -455,7 +458,9 @@ fn sync_preferences_from_hud(
         return;
     }
     let mut changed = false;
-    if prefs.json_save_path != hud.json_save_path {
+    if prefs.json_save_path != hud.json_save_path
+        && config::env_string("OPENTTDRS_JSON_SAVE").is_none()
+    {
         prefs.json_save_path = hud.json_save_path.clone();
         changed = true;
     }

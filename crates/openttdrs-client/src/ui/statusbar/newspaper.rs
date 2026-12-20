@@ -77,7 +77,7 @@ pub(super) fn vehicle_position(sim: &SimWorld, id: u32, alpha: f32) -> Option<Ve
         } else {
             alpha
         },
-        sim.state.construction,
+        &sim.state,
     );
     if v.kind == VehicleKind::Train {
         // A viewport scrolls in whole map pixels, even when the renderer
@@ -342,6 +342,7 @@ impl PaperAssets<'_> {
         // relationship so closing the paper also frees the render target.
         commands.spawn((
             Camera2d,
+            Msaa::Off,
             MapPreviewCamera,
             NewsCamera(vehicle),
             PaperOwner(entity),

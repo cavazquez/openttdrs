@@ -99,7 +99,7 @@ impl Plugin for MainMenuUiPlugin {
                     save_window_keyboard,
                     save_window_editable_keyboard,
                     save_window_name_click_focus,
-                    handle_save_window_buttons,
+                    handle_save_window_buttons.run_if(crate::persistence::save_idle),
                     sync_save_window,
                     prepare_save_window_name,
                 )

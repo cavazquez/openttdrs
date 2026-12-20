@@ -192,6 +192,15 @@ pub(crate) fn build_client_app(
                 name: Some("openttdrs".into()),
                 resolution: (width, height).into(),
                 decorations: !borderless_capture,
+                // Mantener como máximo un cuadro en espera entre el puntero
+                // y la imagen visible. El reloj de comparación ya controla
+                // el refresco y usa la misma salida sin VSync que OpenTTD.
+                desired_maximum_frame_latency: std::num::NonZero::new(1),
+                present_mode: if std::env::var_os("OPENTTDRS_CLOCK_HZ").is_some() {
+                    bevy::window::PresentMode::AutoNoVsync
+                } else {
+                    default()
+                },
                 ..default()
             }),
             ..default()

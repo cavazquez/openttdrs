@@ -82,6 +82,7 @@ impl VehicleListKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum VehicleListSort {
     #[default]
+    Number,
     Name,
     Age,
     Speed,
@@ -206,7 +207,34 @@ pub(crate) struct VehicleListCache {
     station_filter: Option<TileCoord>,
     company: VehicleCompanyFilter,
     group_filter: Option<u32>,
-    rows: Vec<(u32, String, u32, u16, i32, i32, String)>,
+    rows: Vec<FleetRow>,
+    labels: Vec<Entity>,
+    initialized: bool,
+}
+
+#[derive(PartialEq, Eq)]
+struct FleetRow {
+    id: u32,
+    number: u16,
+    name: String,
+    age: u32,
+    speed: u16,
+    pos: TileCoord,
+    status: String,
+}
+
+impl FleetRow {
+    fn label(&self, locale: Locale) -> String {
+        vehicle_list_row_label(
+            locale,
+            &self.name,
+            self.age,
+            self.speed,
+            self.pos.x,
+            self.pos.y,
+            &self.status,
+        )
+    }
 }
 
 pub(crate) fn unit_display_name(vehicle: &Vehicle, sim: &SimWorld) -> String {
@@ -303,6 +331,13 @@ pub(crate) fn setup_vehicle_list(mut commands: Commands, asset_server: Res<Asset
             BuildMenuUi,
         ))
         .with_children(|row| {
+            spawn_vehicle_list_sort_button(
+                row,
+                asset_server,
+                "Número",
+                VehicleListSortButton(VehicleListSort::Number),
+                68.0,
+            );
             spawn_vehicle_list_sort_button(
                 row,
                 asset_server,
@@ -644,7 +679,7 @@ pub(crate) fn handle_vehicle_list_buttons(
         } else {
             state.sort = button.0;
             state.sort_dir = match button.0 {
-                VehicleListSort::Name => SortDir::Asc,
+                VehicleListSort::Number | VehicleListSort::Name => SortDir::Asc,
                 VehicleListSort::Age | VehicleListSort::Speed => SortDir::Desc,
             };
         }
@@ -828,6 +863,58 @@ pub(crate) fn center_vehicle_list_camera(
     }
 }
 
+fn fleet_rows(state: &VehicleListState, sim: &SimWorld) -> Vec<FleetRow> {
+    let locale = state.locale;
+    let tick = sim.state.tick.get();
+    let company = sim.state.active_company;
+    let mut rows: Vec<_> = sim
+        .state
+        .vehicles
+        .iter()
+        .filter(|vehicle| vehicle.is_consist_head())
+        .filter(|vehicle| match state.company {
+            VehicleCompanyFilter::Active => vehicle.owner == company,
+            VehicleCompanyFilter::All => true,
+        })
+        .filter(|vehicle| {
+            state
+                .group_filter
+                .is_none_or(|id| vehicle.group_id == Some(id))
+        })
+        .filter(|vehicle| state.kind.matches(vehicle.kind))
+        .filter(|vehicle| {
+            state
+                .station_filter
+                .is_none_or(|pos| vehicle_visits_station(vehicle, pos))
+        })
+        .map(|vehicle| {
+            let mut name = unit_display_name(vehicle, sim);
+            if state.company == VehicleCompanyFilter::All && vehicle.owner != company {
+                name = format!("[{}] {name}", vehicle.owner.0);
+            }
+            FleetRow {
+                id: vehicle.id,
+                number: vehicle.unit_number,
+                name,
+                age: vehicle.vehicle_age_years(tick),
+                speed: speed_to_kmh(vehicle.kind, vehicle.effective_speed()),
+                pos: vehicle.pos,
+                status: vehicle_status_label(locale, vehicle),
+            }
+        })
+        .collect();
+    rows.sort_unstable_by(|a, b| {
+        let order = match state.sort {
+            VehicleListSort::Number => a.number.cmp(&b.number),
+            VehicleListSort::Name => a.name.cmp(&b.name),
+            VehicleListSort::Age => a.age.cmp(&b.age).then_with(|| a.name.cmp(&b.name)),
+            VehicleListSort::Speed => a.speed.cmp(&b.speed).then_with(|| a.name.cmp(&b.name)),
+        };
+        state.sort_dir.apply(order.then_with(|| a.id.cmp(&b.id)))
+    });
+    rows
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn sync_vehicle_list(
     state: Res<VehicleListState>,
@@ -908,7 +995,6 @@ pub(crate) fn sync_vehicle_list(
     };
     if !state.open {
         *visibility = Visibility::Hidden;
-        cache.rows.clear();
         return;
     }
     *visibility = Visibility::Visible;
@@ -976,77 +1062,30 @@ pub(crate) fn sync_vehicle_list(
             );
     }
 
-    let tick = sim.state.tick.get();
-    let company = sim.state.active_company;
-    let mut rows: Vec<_> = sim
-        .state
-        .vehicles
-        .iter()
-        .filter(|vehicle| vehicle.is_consist_head())
-        .filter(|vehicle| match state.company {
-            VehicleCompanyFilter::Active => vehicle.owner == company,
-            VehicleCompanyFilter::All => true,
-        })
-        .filter(|vehicle| {
-            state
-                .group_filter
-                .is_none_or(|id| vehicle.group_id == Some(id))
-        })
-        .filter(|vehicle| state.kind.matches(vehicle.kind))
-        .filter(|vehicle| {
-            state
-                .station_filter
-                .is_none_or(|pos| vehicle_visits_station(vehicle, pos))
-        })
-        .map(|vehicle| {
-            let mut name = vehicle.display_name_with_catalog(&sim.state.engine_catalog);
-            if state.company == VehicleCompanyFilter::All && vehicle.owner != company {
-                name = format!("[{}] {name}", vehicle.owner.0);
-            }
-            (
-                vehicle.id,
-                name,
-                vehicle.vehicle_age_years(tick),
-                speed_to_kmh(vehicle.kind, vehicle.effective_speed()),
-                vehicle.pos.x,
-                vehicle.pos.y,
-                vehicle_status_label(locale, vehicle),
-            )
-        })
-        .collect();
-    match state.sort {
-        VehicleListSort::Name => {
-            rows.sort_by(|a, b| {
-                state
-                    .sort_dir
-                    .apply(a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)))
-            });
-        }
-        VehicleListSort::Age => {
-            rows.sort_by(|a, b| {
-                state
-                    .sort_dir
-                    .apply(a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)))
-            });
-        }
-        VehicleListSort::Speed => {
-            rows.sort_by(|a, b| {
-                state
-                    .sort_dir
-                    .apply(a.3.cmp(&b.3).then_with(|| a.1.cmp(&b.1)))
-            });
-        }
-    }
-
-    if cache.locale == locale
+    let rows = fleet_rows(&state, &sim);
+    if cache.initialized
+        && cache.locale == locale
         && cache.kind == state.kind
         && cache.sort == state.sort
         && cache.sort_dir == state.sort_dir
         && cache.station_filter == state.station_filter
         && cache.company == state.company
         && cache.group_filter == state.group_filter
-        && cache.rows == rows
+        && cache.rows.len() == rows.len()
+        && cache
+            .rows
+            .iter()
+            .zip(&rows)
+            .all(|(old, new)| old.id == new.id)
     {
+        // La posición y velocidad cambian durante un clic. Conservar el botón
+        // y su interacción mientras siga representando al mismo vehículo.
+        for ((old, new), &entity) in cache.rows.iter().zip(&rows).zip(&cache.labels) {
+            if old != new {
+                commands.entity(entity).insert(Text::new(new.label(locale)));
+            }
+        }
+        cache.rows = rows;
         if cache.selected != state.selected {
             cache.selected = state.selected;
             for (row, mut bg) in &mut row_buttons {
@@ -1059,6 +1098,10 @@ pub(crate) fn sync_vehicle_list(
         }
         return;
     }
+    let Ok(list_root) = list_roots.single() else {
+        return;
+    };
+    cache.initialized = true;
     cache.locale = locale;
     cache.kind = state.kind;
     cache.sort = state.sort;
@@ -1067,11 +1110,7 @@ pub(crate) fn sync_vehicle_list(
     cache.company = state.company;
     cache.group_filter = state.group_filter;
     cache.selected = state.selected;
-    cache.rows.clone_from(&rows);
-
-    let Ok(list_root) = list_roots.single() else {
-        return;
-    };
+    cache.labels.clear();
     clear_list_children(&mut commands, list_root, &children_q);
     commands.entity(list_root).with_children(|list| {
         if rows.is_empty() {
@@ -1084,18 +1123,20 @@ pub(crate) fn sync_vehicle_list(
             spawn_list_empty_label(list, &asset_server, &empty);
             return;
         }
-        for (vehicle_id, name, age, speed, x, y, status) in rows {
-            spawn_vehicle_list_row(
+        for data in &rows {
+            let label = spawn_vehicle_list_row(
                 list,
                 &asset_server,
                 trucks.as_deref(),
                 &sim,
-                vehicle_id,
-                vehicle_list_row_label(locale, &name, age, speed, x, y, &status),
-                Some(vehicle_id) == state.selected,
+                data.id,
+                data.label(locale),
+                Some(data.id) == state.selected,
             );
+            cache.labels.push(label);
         }
     });
+    cache.rows = rows;
 }
 
 /// Entrada de texto del nombre de grupo; el botón Guardar aplica el comando.
@@ -1203,6 +1244,15 @@ pub(crate) fn vehicle_list_group_rename_keyboard(
     }
 }
 
+fn listed_vehicle(sim: &SimWorld, id: u32) -> Option<&Vehicle> {
+    let state = &sim.state;
+    state
+        .runtime
+        .fleet_index
+        .lookup_slot(&state.vehicles, id)
+        .and_then(|slot| state.vehicles.get(slot))
+}
+
 fn spawn_vehicle_list_row(
     list: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
@@ -1211,13 +1261,11 @@ fn spawn_vehicle_list_row(
     vehicle_id: u32,
     label: String,
     selected: bool,
-) {
+) -> Entity {
+    let mut label_entity = Entity::PLACEHOLDER;
     let sprite = trucks
         .and_then(|t| {
-            sim.state
-                .vehicles
-                .iter()
-                .find(|v| v.id == vehicle_id)
+            listed_vehicle(sim, vehicle_id)
                 .map(|v| vehicle_side_sprite_with_catalog(t, v, &sim.state.engine_catalog))
         })
         .unwrap_or_else(|| asset_server.load::<Image>(PLACEHOLDER_SPRITE));
@@ -1254,12 +1302,15 @@ fn spawn_vehicle_list_row(
                 ..default()
             },
         ));
-        row.spawn((
-            Text::new(label),
-            window_text_font(asset_server, UiFontRole::Caption),
-            TextColor(WINDOW_TEXT),
-        ));
+        label_entity = row
+            .spawn((
+                Text::new(label),
+                window_text_font(asset_server, UiFontRole::Caption),
+                TextColor(WINDOW_TEXT),
+            ))
+            .id();
     });
+    label_entity
 }
 
 /// Actualiza los sprites de las filas ya materializadas sin cargar el cache
@@ -1280,12 +1331,7 @@ pub(crate) fn sync_vehicle_list_sprites(
         return;
     };
     for (sprite, mut image) in &mut sprite_q {
-        let Some(vehicle) = sim
-            .state
-            .vehicles
-            .iter()
-            .find(|vehicle| vehicle.id == sprite.vehicle_id)
-        else {
+        let Some(vehicle) = listed_vehicle(&sim, sprite.vehicle_id) else {
             continue;
         };
         image.image = vehicle_side_sprite_for_sim_with_image_type(
@@ -1334,6 +1380,27 @@ mod tests {
             state,
             ..SimWorld::default()
         }
+    }
+
+    #[test]
+    fn fleet_defaults_to_unit_number_and_keeps_the_identity_of_the_first_train() {
+        let mut sim = sim_with(GameState::new(8, 8));
+        for (id, number, name) in [(5, 12, "A"), (98, 1, "Z"), (21, 1, "Y")] {
+            let pos = TileCoord::new(3, 3);
+            let mut v = Vehicle::new(id, VehicleKind::Train, pos, pos);
+            v.unit_number = number;
+            v.name = Some(name.into());
+            v.owner = sim.state.active_company;
+            sim.state.vehicles.push(v);
+        }
+        let mut state = VehicleListState::default();
+        let rows = fleet_rows(&state, &sim);
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [21, 98, 5]);
+        assert_eq!(rows[0].name, "Y #1");
+        sim.state.vehicles[2].cur_speed = 90;
+        assert_eq!(fleet_rows(&state, &sim)[0].id, 21);
+        state.sort = VehicleListSort::Name;
+        assert_eq!(fleet_rows(&state, &sim)[0].id, 5);
     }
 
     #[test]

@@ -600,7 +600,7 @@ impl Plugin for FloatingWindowPlugin {
                     drag_floating_windows,
                     update_focused_window_style,
                     (begin_window_resize, resize_floating_windows).chain(),
-                    close_window_buttons,
+                    close_window_buttons.before(crate::ui::vehicle_list::vehicle_list_on_closed),
                     update_window_chrome_button_style,
                     update_window_chrome_buttons,
                     apply_saved_floating_window_positions,

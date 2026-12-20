@@ -237,7 +237,7 @@ impl Plugin for ToolbarUiPlugin {
             .add_systems(
                 Update,
                 (
-                    handle_save_window_buttons,
+                    handle_save_window_buttons.run_if(crate::persistence::save_idle),
                     sync_save_window,
                     prepare_save_window_name,
                 )

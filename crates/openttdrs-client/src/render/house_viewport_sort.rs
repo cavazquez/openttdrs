@@ -313,7 +313,7 @@ struct SpriteScreenBounds {
 /// Cuando el asset aún no está disponible se devuelve `None` para conservar el
 /// fallback geométrico de bounds; un sprite sin tamaño aún no puede aportar
 /// píxeles al framebuffer.
-fn sprite_render_size(
+pub(super) fn sprite_render_size(
     sprite: &Sprite,
     images: Option<&Assets<Image>>,
     texture_atlases: Option<&Assets<TextureAtlasLayout>>,

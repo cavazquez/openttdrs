@@ -45,6 +45,7 @@ pub(crate) fn setup_vehicle_window(
     // Una sola cámara de preview: sigue al vehículo enfocado (#242).
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         MapPreviewCamera,
         VehicleWindowPreviewCamera,
         Camera {

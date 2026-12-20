@@ -166,7 +166,12 @@ pub(crate) fn handle_vehicle_window_buttons(
 /// sprites sin sobrepasar el límite de parámetros ECS del manejador general de
 /// botones. Si la infraestructura visual aún no está instalada, mantiene el
 /// cálculo catalogado/vanilla.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn center_vehicle_window_camera(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut previous: Local<Option<(u32, std::time::Duration, Vec2)>>,
     window_state: Res<VehicleWindowState>,
     sim: Res<SimWorld>,
     trucks: Option<Res<TruckHandles>>,
@@ -190,6 +195,22 @@ pub(crate) fn center_vehicle_window_camera(
         let Some(vehicle) = sim.state.vehicles.iter().find(|v| v.id == vehicle_id) else {
             continue;
         };
+        let now = time.elapsed();
+        let cursor = windows.single().ok().and_then(Window::cursor_position);
+        let double = previous
+            .take()
+            .zip(cursor)
+            .is_some_and(|((id, last, pos), here)| {
+                id == vehicle_id
+                    && now.saturating_sub(last).as_millis() <= 500
+                    && (pos - here).abs().max_element() < 5.0
+            });
+        if double {
+            commands.insert_resource(crate::camera::FollowVehicle(vehicle_id));
+        } else {
+            commands.remove_resource::<crate::camera::FollowVehicle>();
+            *previous = cursor.map(|pos| (vehicle_id, now, pos));
+        }
         let world_pos = match (
             trucks.as_deref(),
             cache.as_deref_mut(),

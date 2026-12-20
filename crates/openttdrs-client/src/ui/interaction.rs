@@ -23,6 +23,11 @@ pub(crate) enum UiInteraction {
     None,
 }
 
+/// Un clic breve puede comenzar y terminar entre dos actualizaciones.
+/// Conservar la pulsación hasta que los sistemas de interfaz la observen.
+#[derive(Component)]
+struct PendingPress;
+
 pub(crate) struct UiInteractionPlugin;
 
 impl Plugin for UiInteractionPlugin {
@@ -90,7 +95,7 @@ fn press(
     {
         event.propagate(false);
         if !disabled {
-            commands.entity(target).insert(Pressed);
+            commands.entity(target).insert((Pressed, PendingPress));
         }
     }
 }
@@ -117,7 +122,7 @@ fn cancel(
 ) {
     if let Some((target, _)) = interaction_target(event.entity, &parents, &nodes) {
         event.propagate(false);
-        commands.entity(target).remove::<Pressed>();
+        commands.entity(target).remove::<(Pressed, PendingPress)>();
     }
 }
 
@@ -137,11 +142,13 @@ fn drag_end(
 
 #[allow(clippy::type_complexity)]
 fn sync_interaction(
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
     mut nodes: Query<(
         Entity,
         &mut UiInteraction,
         &Hovered,
         Has<Pressed>,
+        Has<PendingPress>,
         Has<InteractionDisabled>,
         Option<&InheritedVisibility>,
         Option<&Visibility>,
@@ -149,17 +156,27 @@ fn sync_interaction(
     )>,
     mut commands: Commands,
 ) {
-    for (entity, mut state, hovered, pressed, disabled, inherited, visibility, node) in &mut nodes {
+    for (entity, mut state, hovered, pressed, pending, disabled, inherited, visibility, node) in
+        &mut nodes
+    {
+        if pending {
+            commands.entity(entity).remove::<PendingPress>();
+        }
         let hidden = disabled
             || inherited.is_some_and(|value| !value.get())
             || visibility == Some(&Visibility::Hidden)
             || node.is_some_and(|value| value.display == Display::None);
+        // Un menú puede cerrarse al pulsar. En ese caso el evento de
+        // liberación llega a otra entidad. Limpiar también el botón original.
+        let released = mouse
+            .as_ref()
+            .is_some_and(|m| m.just_released(MouseButton::Left) && !m.pressed(MouseButton::Left));
+        if pressed && (hidden || released) {
+            commands.entity(entity).remove::<Pressed>();
+        }
         let next = if hidden {
-            if pressed {
-                commands.entity(entity).remove::<Pressed>();
-            }
             UiInteraction::None
-        } else if pressed {
+        } else if (pressed && !released) || pending {
             UiInteraction::Pressed
         } else if hovered.get() {
             UiInteraction::Hovered
@@ -253,6 +270,76 @@ mod tests {
             button: PointerButton::Primary,
             hit: hit(),
         });
+        app.update();
+        assert!(!app.world().entity(button).contains::<Pressed>());
+        assert_eq!(
+            app.world().resource::<Changes>().0,
+            [UiInteraction::Pressed, UiInteraction::Hovered]
+        );
+    }
+
+    #[test]
+    fn press_and_release_in_one_frame_activate_once_unless_cancelled() {
+        for cancel in [false, true] {
+            let (mut app, button, label) = setup();
+            app.world_mut().trigger(PointerPress {
+                entity: label,
+                pointer: pointer(),
+                button: PointerButton::Primary,
+                hit: hit(),
+                count: 1,
+            });
+            if cancel {
+                app.world_mut().trigger(PointerCancel {
+                    entity: label,
+                    pointer: pointer(),
+                    hit: hit(),
+                });
+            } else {
+                app.world_mut().trigger(PointerRelease {
+                    entity: label,
+                    pointer: pointer(),
+                    button: PointerButton::Primary,
+                    hit: hit(),
+                });
+            }
+            app.update();
+            app.update();
+            let changes = &app.world().resource::<Changes>().0;
+            assert_eq!(
+                changes
+                    .iter()
+                    .filter(|&&x| x == UiInteraction::Pressed)
+                    .count(),
+                usize::from(!cancel)
+            );
+            if cancel {
+                assert!(changes.is_empty());
+            } else {
+                assert_eq!(changes.last(), Some(&UiInteraction::Hovered));
+            }
+            assert_eq!(
+                *app.world().get::<UiInteraction>(button).unwrap(),
+                UiInteraction::Hovered
+            );
+            assert!(!app.world().entity(button).contains::<PendingPress>());
+        }
+    }
+
+    #[test]
+    fn release_over_a_different_window_clears_the_original_button() {
+        let (mut app, button, label) = setup();
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        app.insert_resource(mouse);
+        down(&mut app, label, PointerButton::Primary);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
         app.update();
         assert!(!app.world().entity(button).contains::<Pressed>());
         assert_eq!(

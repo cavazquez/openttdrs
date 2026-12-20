@@ -30,6 +30,7 @@ pub(crate) fn setup_industry_panel(
 
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         MapPreviewCamera,
         IndustryPreviewCamera,
         Camera {

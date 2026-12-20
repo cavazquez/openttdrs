@@ -993,13 +993,15 @@ fn phase_pbs_reservations_with_wait_retry(state: &mut GameState, allow_stuck_wai
     };
     let station_reservations_before = station_reservation_tiles(state);
     let dirty_before = state.runtime.reservation_tile_dirty.len();
-    crate::rail_pbs::update_train_reservations_incremental_with_wormholes_and_acceleration_phase(
+    state.runtime.fleet_index.ensure_current(&state.vehicles);
+    crate::rail_pbs::update_reservations_indexed(
         &state.map,
         &mut state.vehicles,
         state.pathfinding,
         wh_pbs,
         state.train_acceleration_model,
         allow_stuck_wait_retry,
+        &state.runtime.fleet_index,
     );
     trigger_station_path_reservation_animations(state, &station_reservations_before);
     crate::rail_pbs::sync_reservations_to_map(

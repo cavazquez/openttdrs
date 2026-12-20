@@ -250,12 +250,17 @@ pub(super) fn recompute_vehicle_paths_profiled(state: &mut GameState) -> Routing
     };
 
     let p0 = Instant::now();
+    state
+        .runtime
+        .terminal_spatial_index
+        .ensure_current(&state.map, &state.stations);
     let mut order_depots = crate::depot::DepotSpatialIndex::default();
     for vehicle in &mut state.vehicles {
-        vehicle.sync_order_destination_with_depot_index(
+        vehicle.sync_order_destination_with_indexes(
             &state.map,
             &state.stations,
             &mut order_depots,
+            &state.runtime.terminal_spatial_index,
         );
     }
     timings.order_sync_ns = nanos(p0);

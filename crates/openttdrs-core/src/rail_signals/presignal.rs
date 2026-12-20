@@ -12,14 +12,80 @@ use super::encoding::{
 use super::encoding::{signal_exit_dir, signal_track_for_bit};
 use super::rail_tile_is_signals;
 use super::rail_traversal_bits;
-use super::topology::{
-    block_is_occupied_by_trains, dir_from_to, rail_block_ahead_with_wormholes, rail_neighbors,
-};
+use super::topology::{dir_from_to, rail_block_ahead_with_wormholes, rail_neighbors};
+
+/// La consulta de cada cara ve la misma flota durante todo el drenado.
+/// La ocupación física y las reservas completas no son intercambiables.
+pub(super) struct SignalOccupancy<'a> {
+    vehicles: &'a [Vehicle],
+    blocks: std::cell::OnceCell<ahash::AHashMap<TileCoord, Option<TileCoord>>>,
+    reserved: std::cell::OnceCell<ahash::AHashSet<TileCoord>>,
+}
+
+impl<'a> SignalOccupancy<'a> {
+    pub(super) fn new(vehicles: &'a [Vehicle]) -> Self {
+        Self {
+            vehicles,
+            blocks: std::cell::OnceCell::new(),
+            reserved: std::cell::OnceCell::new(),
+        }
+    }
+
+    // Una unidad sobre la señal no debe bloquear su propia salida.
+    // Some(origen) indica que sólo ese origen apunta a la tesela. None
+    // significa que está ocupada o que hay varios orígenes distintos.
+    pub(super) fn occupied(&self, map: &Map, signal: TileCoord, block: &[TileCoord]) -> bool {
+        let tiles = self.blocks.get_or_init(|| {
+            let mut tiles = ahash::AHashMap::new();
+            for v in self.vehicles {
+                if v.kind != crate::VehicleKind::Train
+                    || (!v.depot_leave_cleared && map.get_kind(v.pos) == Some(TileKind::RailDepot))
+                {
+                    continue;
+                }
+                tiles.insert(v.pos, None);
+                if let Some(next) = v.movement_target() {
+                    tiles
+                        .entry(next)
+                        .and_modify(|origin| {
+                            if *origin != Some(v.pos) {
+                                *origin = None;
+                            }
+                        })
+                        .or_insert(Some(v.pos));
+                }
+            }
+            tiles
+        });
+        block.iter().any(|tile| {
+            tiles
+                .get(tile)
+                .is_some_and(|origin| *origin != Some(signal))
+        })
+    }
+
+    fn complete_reservation(&self, map: &Map, signal: TileCoord, exit: u8) -> bool {
+        let reserved = self.reserved.get_or_init(|| {
+            let mut tiles = ahash::AHashSet::new();
+            for vehicle in self.vehicles {
+                if vehicle.kind == crate::VehicleKind::Train
+                    && vehicle.running
+                    && crate::rail_pbs::reservation_ends_at_safe_wait(map, vehicle)
+                {
+                    tiles.extend(vehicle.reserved_steps.iter().map(|step| step.tile));
+                }
+            }
+            tiles
+        });
+        let (dx, dy) = crate::map::diag_dir_offset(exit);
+        reserved.contains(&TileCoord::new(signal.x + dx, signal.y + dy))
+    }
+}
 
 /// Resultado simplificado de `ProbeSigSeg` / `ExploreSegment` (`signal.cpp`).
 ///
 /// Flags `Exit` / `MultiExit` / `Green` / `MultiGreen` / `Split` / `MultiEnter`.
-/// Ocupación (`Train`) sigue vía [`rail_block_ahead`] + [`block_is_occupied_by_trains`].
+/// Ocupación (`Train`) sigue vía [`rail_block_ahead`] + [`SignalOccupancy`].
 #[derive(Debug, Clone, Default)]
 #[allow(clippy::struct_excessive_bools)] // espejo de `SigFlag` upstream
 pub(super) struct SigSegmentProbe {
@@ -183,7 +249,7 @@ pub(super) fn presignal_exit_targets_ahead(
 /// Estabiliza combos sin inspeccionar señales fuera de `scope` (`None` = mapa completo).
 pub(super) fn stabilize_combo_presignal_greens_scoped(
     map: &Map,
-    vehicles: &[Vehicle],
+    occupancy: &SignalOccupancy<'_>,
     exit_green: &HashMap<(TileCoord, u8), bool>,
     wormholes: Option<&crate::pathfinder::TunnelWormholes>,
     scope: Option<&HashSet<TileCoord>>,
@@ -212,7 +278,7 @@ pub(super) fn stabilize_combo_presignal_greens_scoped(
             let rails = tile.m5 & 0x3F;
             let exit_dir = signal_exit_dir(rails, bit);
             let exit_ok = exit_green.get(&(c, bit)).copied().unwrap_or_else(|| {
-                signal_bit_block_green(map, vehicles, c, &tile, bit, SIGTYPE_COMBO, wormholes)
+                signal_bit_block_green(map, occupancy, c, &tile, bit, SIGTYPE_COMBO, wormholes)
             });
             let probe = explore_sig_segment(map, c, exit_dir, wormholes).with_green_flags(&greens);
             let entry_ok = if probe.has_exit {
@@ -244,7 +310,7 @@ pub(super) fn stabilize_combo_presignal_greens_scoped(
 
 fn signal_bit_block_green(
     map: &Map,
-    vehicles: &[Vehicle],
+    occupancy: &SignalOccupancy<'_>,
     c: TileCoord,
     tile: &Tile,
     bit: u8,
@@ -252,23 +318,11 @@ fn signal_bit_block_green(
     wormholes: Option<&crate::pathfinder::TunnelWormholes>,
 ) -> bool {
     let exit_dir = signal_exit_dir(tile.m5 & 0x3F, bit);
-    let block = rail_block_ahead_with_wormholes(map, c, exit_dir, wormholes);
     if is_pbs_signal_type(sig_type) {
-        let reserved =
-            crate::rail_pbs::pbs_exit_has_complete_reservation(map, vehicles, c, exit_dir, &block);
-        if reserved {
-            return true;
-        }
-        // OpenTTD: PBS sin reserva -> rojo con Split/MultiEnter (sin tren).
-        let probe = explore_sig_segment(map, c, exit_dir, wormholes);
-        if probe.split || probe.multi_enter {
-            return false;
-        }
-        // Path semantics del port: sin reserva completa permanece roja.
-        false
-    } else {
-        !block_is_occupied_by_trains(map, vehicles, c, &block)
+        return occupancy.complete_reservation(map, c, exit_dir);
     }
+    let block = rail_block_ahead_with_wormholes(map, c, exit_dir, wormholes);
+    !occupancy.occupied(map, c, &block)
 }
 
 #[cfg(test)]
@@ -277,13 +331,13 @@ pub(super) fn compute_exit_signal_greens(
     vehicles: &[Vehicle],
     wormholes: Option<&crate::pathfinder::TunnelWormholes>,
 ) -> HashMap<(TileCoord, u8), bool> {
-    compute_exit_signal_greens_scoped(map, vehicles, wormholes, None)
+    compute_exit_signal_greens_scoped(map, &SignalOccupancy::new(vehicles), wormholes, None)
 }
 
 /// Calcula verdes sin inspeccionar señales fuera de `scope` (`None` = mapa completo).
 pub(super) fn compute_exit_signal_greens_scoped(
     map: &Map,
-    vehicles: &[Vehicle],
+    occupancy: &SignalOccupancy<'_>,
     wormholes: Option<&crate::pathfinder::TunnelWormholes>,
     scope: Option<&HashSet<TileCoord>>,
 ) -> HashMap<(TileCoord, u8), bool> {
@@ -300,10 +354,8 @@ pub(super) fn compute_exit_signal_greens_scoped(
             if sig_type == SIGTYPE_ENTRY {
                 continue;
             }
-            exit_green.insert(
-                (c, bit),
-                signal_bit_block_green(map, vehicles, c, &tile, bit, sig_type, wormholes),
-            );
+            let green = signal_bit_block_green(map, occupancy, c, &tile, bit, sig_type, wormholes);
+            exit_green.insert((c, bit), green);
         }
     }
     exit_green
@@ -338,7 +390,7 @@ fn signal_tiles_in_scope(map: &Map, scope: Option<&HashSet<TileCoord>>) -> Vec<(
 
 pub(super) fn refresh_signal_tile_states(
     map: &Map,
-    vehicles: &[Vehicle],
+    occupancy: &SignalOccupancy<'_>,
     c: TileCoord,
     tile: crate::map::Tile,
     signal_green: &HashMap<(TileCoord, u8), bool>,
@@ -362,7 +414,7 @@ pub(super) fn refresh_signal_tile_states(
         let green = if sig_type == SIGTYPE_ENTRY {
             let exit_dir = signal_exit_dir(rails, bit);
             let own_block_ok =
-                signal_bit_block_green(map, vehicles, c, &tile, bit, SIGTYPE_BLOCK, wormholes);
+                signal_bit_block_green(map, occupancy, c, &tile, bit, SIGTYPE_BLOCK, wormholes);
             let probe =
                 explore_sig_segment(map, c, exit_dir, wormholes).with_green_flags(signal_green);
             if probe.has_exit {
@@ -373,7 +425,7 @@ pub(super) fn refresh_signal_tile_states(
             }
         } else {
             signal_green.get(&(c, bit)).copied().unwrap_or_else(|| {
-                signal_bit_block_green(map, vehicles, c, &tile, bit, sig_type, wormholes)
+                signal_bit_block_green(map, occupancy, c, &tile, bit, sig_type, wormholes)
             })
         };
         if green {

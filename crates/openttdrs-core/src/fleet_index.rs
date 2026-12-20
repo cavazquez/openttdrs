@@ -8,7 +8,7 @@ use ahash::{AHashMap, AHashSet};
 
 use crate::map::{Map, TileCoord, TileKind};
 use crate::station::Station;
-use crate::vehicle::Vehicle;
+use crate::vehicle::{Vehicle, VehicleKind};
 
 #[derive(Debug, Clone, Default)]
 pub struct FleetIndex {
@@ -21,7 +21,8 @@ pub struct FleetIndex {
     consist_slots: AHashMap<u32, Vec<usize>>,
     rebuilds: u64,
     has_duplicate_ids: bool,
-    topology: Vec<(u32, Option<u32>, Option<u32>)>,
+    train_heads: Vec<usize>,
+    topology: Vec<(u32, Option<u32>, Option<u32>, VehicleKind)>,
 }
 
 impl FleetIndex {
@@ -34,7 +35,7 @@ impl FleetIndex {
                 .topology
                 .iter()
                 .zip(vehicles)
-                .any(|(&previous, v)| previous != (v.id, v.prev_unit, v.next_unit))
+                .any(|(&previous, v)| previous != (v.id, v.prev_unit, v.next_unit, v.kind))
         {
             self.rebuild(vehicles);
         }
@@ -42,9 +43,13 @@ impl FleetIndex {
 
     pub fn rebuild(&mut self, vehicles: &[Vehicle]) {
         self.topology.clear();
-        self.topology
-            .extend(vehicles.iter().map(|v| (v.id, v.prev_unit, v.next_unit)));
+        self.topology.extend(
+            vehicles
+                .iter()
+                .map(|v| (v.id, v.prev_unit, v.next_unit, v.kind)),
+        );
         self.slots.clear();
+        self.train_heads.clear();
         self.heads.clear();
         self.consists.clear();
         self.consist_slots.clear();
@@ -52,6 +57,9 @@ impl FleetIndex {
         self.slots.reserve(vehicles.len());
         self.heads.reserve(vehicles.len());
         for (slot, vehicle) in vehicles.iter().enumerate() {
+            if vehicle.kind == VehicleKind::Train && vehicle.is_consist_head() {
+                self.train_heads.push(slot);
+            }
             self.has_duplicate_ids |= self.slots.insert(vehicle.id, slot).is_some();
         }
 
@@ -66,6 +74,15 @@ impl FleetIndex {
             }
         }
         self.rebuilds = self.rebuilds.saturating_add(1);
+    }
+
+    /// En el mismo orden del SAV, incluso si hay IDs duplicados. Leer
+    /// las posiciones al consultar, ya que cambian dentro del mismo tick.
+    pub(crate) fn train_heads<'a>(
+        &'a self,
+        vehicles: &'a [Vehicle],
+    ) -> impl Iterator<Item = &'a Vehicle> + Clone {
+        self.train_heads.iter().map(|&slot| &vehicles[slot])
     }
 
     fn index_chain(&mut self, vehicles: &[Vehicle], head: u32, visited: &mut AHashSet<u32>) {
@@ -120,7 +137,7 @@ impl FleetIndex {
     }
 
     #[must_use]
-    pub(crate) fn multi_unit_slots(&self, head_id: u32) -> Option<&[usize]> {
+    pub fn multi_unit_slots(&self, head_id: u32) -> Option<&[usize]> {
         self.consist_slots.get(&head_id).map(Vec::as_slice)
     }
 
@@ -419,6 +436,39 @@ mod tests {
         assert!(index.has_duplicate_ids());
         assert_eq!(index.slot(7), Some(2));
         assert_eq!(index.lookup_slot(&vehicles, 7), Some(0));
+    }
+
+    #[test]
+    fn train_heads_use_live_positions_and_refresh_for_kind_and_coupling_changes() {
+        let pos = TileCoord::new(1, 1);
+        let mut vehicles = vec![
+            Vehicle::new(90, VehicleKind::Train, pos, pos),
+            Vehicle::new(6, VehicleKind::Truck, pos, pos),
+            Vehicle::new(7, VehicleKind::Train, pos, pos),
+        ];
+        let mut fleet = FleetIndex::default();
+        fleet.ensure_current(&vehicles);
+        vehicles[0].pos.x += 1;
+        assert_eq!(
+            fleet
+                .train_heads(&vehicles)
+                .map(|v| (v.id, v.pos.x))
+                .collect::<Vec<_>>(),
+            [(90, 2), (7, 1)]
+        );
+        vehicles[1].kind = VehicleKind::Train;
+        fleet.ensure_current(&vehicles);
+        assert_eq!(fleet.train_heads(&vehicles).count(), 3);
+        vehicles[0].next_unit = Some(7);
+        vehicles[2].prev_unit = Some(90);
+        fleet.ensure_current(&vehicles);
+        assert_eq!(
+            fleet
+                .train_heads(&vehicles)
+                .map(|v| v.id)
+                .collect::<Vec<_>>(),
+            [90, 6]
+        );
     }
 
     #[test]

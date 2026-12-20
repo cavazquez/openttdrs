@@ -163,12 +163,17 @@ pub(super) fn apply_pending_depot_order_refits(state: &mut GameState) {
 }
 
 pub(super) fn sync_vehicle_order_destinations(state: &mut GameState) {
+    state
+        .runtime
+        .terminal_spatial_index
+        .ensure_current(&state.map, &state.stations);
     let mut order_depots = crate::depot::DepotSpatialIndex::default();
     for vehicle in &mut state.vehicles {
-        vehicle.sync_order_destination_with_depot_index(
+        vehicle.sync_order_destination_with_indexes(
             &state.map,
             &state.stations,
             &mut order_depots,
+            &state.runtime.terminal_spatial_index,
         );
     }
 }

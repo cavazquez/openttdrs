@@ -96,14 +96,22 @@ fn retain_loaded_reservations_under_trains(
     previous_active: &HashSet<TileCoord>,
     next_tracks: &mut HashMap<TileCoord, u8>,
 ) {
+    let mut occupied = None;
     for &tile_coord in previous_active {
-        if next_tracks.contains_key(&tile_coord)
-            || !vehicles.iter().any(|vehicle| {
-                vehicle.kind == VehicleKind::Train
-                    && (vehicle.pos == tile_coord
-                        || tunnel_bridge_other_end(map, vehicle.pos) == Some(tile_coord))
-            })
-        {
+        if next_tracks.contains_key(&tile_coord) {
+            continue;
+        }
+        let train_tiles = occupied.get_or_insert_with(|| {
+            let mut tiles = ahash::AHashSet::default();
+            for v in vehicles.iter().filter(|v| v.kind == VehicleKind::Train) {
+                tiles.insert(v.pos);
+                if let Some(other) = tunnel_bridge_other_end(map, v.pos) {
+                    tiles.insert(other);
+                }
+            }
+            tiles
+        });
+        if !train_tiles.contains(&tile_coord) {
             continue;
         }
         let Some(tile) = map.get(tile_coord) else {

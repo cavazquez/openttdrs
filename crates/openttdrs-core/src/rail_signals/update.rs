@@ -11,8 +11,8 @@ use super::encoding::{
     SIGTYPE_BLOCK, SIGTYPE_COMBO, SIGTYPE_ENTRY, rail_signal_present_mask, signal_type_for_track,
 };
 use super::presignal::{
-    compute_exit_signal_greens_scoped, explore_sig_segment, refresh_signal_tile_states,
-    stabilize_combo_presignal_greens_scoped,
+    SignalOccupancy, compute_exit_signal_greens_scoped, explore_sig_segment,
+    refresh_signal_tile_states, stabilize_combo_presignal_greens_scoped,
 };
 use super::rail_tile_is_signals;
 use super::topology::rail_block_ahead_with_wormholes;
@@ -308,15 +308,16 @@ pub fn update_rail_signal_states_scoped(
     if scope.is_some_and(HashSet::is_empty) {
         return;
     }
-    let exit_green = compute_exit_signal_greens_scoped(map, vehicles, wormholes, scope);
+    let occupancy = SignalOccupancy::new(vehicles);
+    let exit_green = compute_exit_signal_greens_scoped(map, &occupancy, wormholes, scope);
     let signal_green =
-        stabilize_combo_presignal_greens_scoped(map, vehicles, &exit_green, wormholes, scope);
+        stabilize_combo_presignal_greens_scoped(map, &occupancy, &exit_green, wormholes, scope);
     let refresh_one = |map: &mut Map, c: TileCoord, dirty: &mut Vec<TileCoord>| {
         let Some(tile) = map.get(c) else {
             return;
         };
         if let Some(out) =
-            refresh_signal_tile_states(map, vehicles, c, tile, &signal_green, wormholes)
+            refresh_signal_tile_states(map, &occupancy, c, tile, &signal_green, wormholes)
             && out.m3hi != tile.m3hi
         {
             let _ = map.set_tile(c, out);

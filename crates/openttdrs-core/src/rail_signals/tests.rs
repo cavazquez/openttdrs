@@ -10,6 +10,40 @@ use crate::map::{
     TileKind,
 };
 
+#[test]
+fn signal_occupancy_matches_direct_scan_even_with_shared_approaches() {
+    use crate::vehicle::{Vehicle, VehicleKind};
+    let mut map = Map::new_flat(8, 8, 0);
+    let a = TileCoord::new(1, 3);
+    let b = TileCoord::new(3, 3);
+    let middle = TileCoord::new(2, 3);
+    let depot = TileCoord::new(2, 4);
+    map.set_kind(depot, TileKind::RailDepot).expect("depot");
+    let mut vehicles = Vec::new();
+    for (i, pos) in [depot, a, a, b, middle].into_iter().enumerate() {
+        let mut train = Vehicle::new(
+            u32::try_from(i).expect("id"),
+            VehicleKind::Train,
+            pos,
+            middle,
+        );
+        train.running = true;
+        train.depot_leave_cleared = pos != depot;
+        train.path.push_back(middle);
+        vehicles.push(train);
+        let occupancy = super::presignal::SignalOccupancy::new(&vehicles);
+        for signal in [a, b, middle, depot] {
+            for tile in [a, b, middle, depot] {
+                assert_eq!(
+                    occupancy.occupied(&map, signal, &[tile]),
+                    super::topology::block_is_occupied_by_trains(&map, &vehicles, signal, &[tile]),
+                    "signal={signal:?}, tile={tile:?}, step={i}"
+                );
+            }
+        }
+    }
+}
+
 fn write_rail(map: &mut Map, c: TileCoord, tb: u8) {
     map.set_kind(c, TileKind::Rail).expect("kind");
     let mut t = map.get(c).expect("tile");
@@ -1328,6 +1362,48 @@ fn path_oneway_blocks_reverse_through_signal_tile() {
         train_blocked_by_signal(&state.map, &[train.clone()], &train),
         "PathOneWay debe bloquear el sentido contrario a la señal"
     );
+}
+
+#[test]
+fn path_signals_share_only_complete_reservations_for_this_pass() {
+    use crate::command::{Command, apply_command};
+    use crate::rail_pbs::{ReservedRailStep, pbs_exit_has_complete_reservation};
+    use crate::{Vehicle, VehicleKind};
+    let mut state = GameState::new(10, 4);
+    let at = |x| TileCoord::new(x, 0);
+    for x in 0..=8 {
+        write_rail(&mut state.map, at(x), RAIL_TB_X);
+    }
+    for x in [2, 6] {
+        apply_command(
+            &mut state,
+            &Command::PlaceRailSignal(at(x), 0, 128, 128, SIGTYPE_PATH),
+        )
+        .expect("path");
+    }
+    let mut train = Vehicle::new(1, VehicleKind::Train, at(0), at(8));
+    train.running = true;
+    train
+        .reserved_steps
+        .push(ReservedRailStep::new(at(1), RAIL_TB_X));
+    let mut other = train.clone();
+    other.id = 2;
+    other.reserved_steps = vec![ReservedRailStep::new(at(5), RAIL_TB_X)];
+    other.running = false;
+    let mut vehicles = [train, other];
+    for expected in [[true, false], [false, true], [false, false]] {
+        let greens = compute_exit_signal_greens(&state.map, &vehicles, None);
+        assert_eq!(greens.len(), 2);
+        for (x, wanted) in [2, 6].into_iter().zip(expected) {
+            let bit = greens.keys().find(|(c, _)| *c == at(x)).expect("signal").1;
+            let dir = signal_exit_dir(RAIL_TB_X, bit);
+            let oracle = pbs_exit_has_complete_reservation(&state.map, &vehicles, at(x), dir, &[]);
+            assert_eq!(oracle, wanted);
+            assert_eq!(greens[&(at(x), bit)], oracle);
+        }
+        vehicles[0].path = [at(1), at(2)].into();
+        vehicles[1].running = !vehicles[1].running;
+    }
 }
 
 #[test]

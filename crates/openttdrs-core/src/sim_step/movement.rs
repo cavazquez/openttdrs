@@ -478,10 +478,11 @@ pub(super) fn move_vehicles(state: &mut GameState) {
             }
         };
         if blocked {
-            let head_on = crate::rail_signals::train_facing_head_on_traffic(
+            let head_on = crate::rail_signals::train_facing_head_on_traffic_indexed(
                 &state.map,
                 &state.vehicles,
                 &state.vehicles[i],
+                &state.runtime.fleet_index,
             );
             let waiting_pbs =
                 crate::rail_pbs::train_waiting_for_pbs_path(&state.map, &state.vehicles[i]);

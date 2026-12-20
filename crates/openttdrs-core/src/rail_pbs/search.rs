@@ -375,13 +375,8 @@ pub fn reservation_ends_at_safe_wait(map: &Map, vehicle: &Vehicle) -> bool {
     let Some(last) = vehicle.reserved_steps.last() else {
         return false;
     };
-    let path: Vec<TileCoord> = std::iter::once(vehicle.pos)
-        .chain(vehicle.path.iter().copied())
-        .collect();
-    let next = path
-        .iter()
-        .position(|&c| c == last.tile)
-        .and_then(|i| path.get(i + 1).copied());
+    let mut path = std::iter::once(vehicle.pos).chain(vehicle.path.iter().copied());
+    let next = path.find(|&c| c == last.tile).and_then(|_| path.next());
     let passed_path = vehicle
         .reserved_steps
         .iter()

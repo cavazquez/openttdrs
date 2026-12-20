@@ -1,7 +1,7 @@
 # Kale y la salida de Cunfingway en OpenTTD 16.0
 
-Pruebas del 20 de diciembre de 2026 sobre el cliente posterior al Snap 0.2.0.
-Los resultados de la revisión publicada siguen en [el informe del Snap](snap-020.md).
+Pruebas del 20 de diciembre de 2026 sobre el cliente posterior a la revisión 7
+del Snap 0.2.0. Los resultados de esa revisión siguen en [el informe del Snap](snap-020.md).
 
 ## Rampas viales a distancia
 

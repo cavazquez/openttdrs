@@ -47,24 +47,24 @@ The Linux Snap and the downloadable archives are distributed separately. Both ar
 
 ### Linux Snap
 
-The strict [Snap **0.2.0**](https://snapcraft.io/openttdrs) for Linux amd64 is available on the **latest/edge** channel.
+The strict [Snap **0.2.0**](https://snapcraft.io/openttdrs) for Linux amd64 is available on **latest/beta** and **latest/edge**.
 
 ~~~bash
-sudo snap install openttdrs --channel=latest/edge
+sudo snap install openttdrs --channel=latest/beta
 openttdrs
 ~~~
 
-To update an existing installation:
+To update an existing installation and keep its current channel, run the following command.
 
 ~~~bash
-sudo snap refresh openttdrs --channel=latest/edge
+sudo snap refresh openttdrs
 ~~~
 
 The Snap includes the required free assets. Its default save directory is ~/snap/openttdrs/common/save/. The dedicated server is available as openttdrs.dedicated.
 
-### Other platforms
+### Desktop downloads
 
-Linux x86_64, Windows x86_64, and macOS arm64 packages and SHA-256 checksums are published on the [GitHub release 0.1.0-alpha.6](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6).
+Linux x86_64, Windows x86_64, and macOS arm64 packages and SHA-256 checksums are published on the [GitHub prerelease v0.2.0](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0). Extract the entire archive and run `openttdrs-client` or `openttdrs-client.exe` from the extracted folder.
 
 ## Run from source
 

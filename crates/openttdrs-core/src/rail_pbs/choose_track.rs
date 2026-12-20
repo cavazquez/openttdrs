@@ -64,54 +64,36 @@ pub fn choose_train_track_on_enter(
         && (tile_is_track_choice(map, enter_tile, enter_dir)
             || rail_exit_choices(map, from, enter_dir).len() > 1);
 
-    let (next, track, exit_dir) = if choice {
-        if let Some((yapf_next, yapf_track, yapf_dir)) =
+    let (next, fallback, exit_dir) = if choice
+        && let Some((yapf_next, yapf_track, yapf_dir)) =
             next_rail_trackdir_yapf(map, from, vehicle.dest, wormholes)
-        {
-            // Reescribir el frente del path si YAPF elige otro ramal.
-            if vehicle.path.front() != Some(&yapf_next) {
-                if let Some(pos) = vehicle.path.iter().position(|&t| t == yapf_next) {
-                    for _ in 0..pos {
-                        vehicle.path.pop_front();
-                    }
-                } else {
-                    // La ruta anterior puede no ser adyacente a la rama
-                    // elegida. Volver a buscar desde la nueva posición.
-                    vehicle.path.clear();
-                    vehicle.path.push_front(yapf_next);
-                }
+    {
+        if vehicle.path.front() != Some(&yapf_next) {
+            if let Some(pos) = vehicle.path.iter().position(|&t| t == yapf_next) {
+                vehicle.path.drain(..pos);
+            } else {
+                // La ruta anterior puede no ser adyacente a la rama elegida.
+                vehicle.path.clear();
+                vehicle.path.push_front(yapf_next);
             }
-            let track = track_for_rail_step(map, from, yapf_next)
-                .or(Some(yapf_track))
-                .unwrap_or(yapf_track);
-            (yapf_next, track, yapf_dir)
-        } else {
-            let track = track_for_rail_step(map, from, enter_tile).or_else(|| {
-                track_bit_for_movement(
-                    opposite_dir(enter_dir),
-                    rail_traversal_bits(map, enter_tile),
-                )
-            })?;
-            (enter_tile, track, enter_dir)
         }
+        (yapf_next, Some(yapf_track), yapf_dir)
     } else {
-        let track = track_for_rail_step(map, from, enter_tile).or_else(|| {
-            track_bit_for_movement(
-                opposite_dir(enter_dir),
-                rail_traversal_bits(map, enter_tile),
-            )
-        })?;
-        (enter_tile, track, enter_dir)
+        (enter_tile, None, enter_dir)
     };
 
-    // Reserva atómica al entrar: anotar el TrackBit de la tesela destino.
+    // En una aguja, conocer ambos lados determina la pista aunque el
+    // estimador de un solo paso no encuentre una continuación recta.
     let enter_track = vehicle
         .path
         .get(1)
         .copied()
         .and_then(|after| super::model::track_for_rail_transition(map, from, next, after))
         .or_else(|| track_for_rail_step(map, from, next))
-        .unwrap_or(track);
+        .or(fallback)
+        .or_else(|| {
+            track_bit_for_movement(opposite_dir(enter_dir), rail_traversal_bits(map, next))
+        })?;
     let step = ReservedRailStep::new(next, enter_track);
     if !vehicle
         .reserved_steps
@@ -120,16 +102,15 @@ pub fn choose_train_track_on_enter(
     {
         vehicle.reserved_steps.push(step);
     }
-    // También la pista de salida de la tesela actual (OpenTTD TryReserveRailTrack en moving_front).
-    if let Some(dep) = super::model::track_on_departure_tile(map, from, next) {
-        let dep_step = ReservedRailStep::new(from, dep);
-        if !vehicle
+    // TryReserveRailTrack usa la pieza del frente. En un cambio de vía
+    // volver a elegir sólo por el lado de salida puede añadir la recta
+    // encima de la curva que ya reservamos al entrar.
+    if !vehicle.reserved_steps.iter().any(|step| step.tile == from)
+        && let Some(dep) = super::model::track_on_departure_tile(map, from, next)
+    {
+        vehicle
             .reserved_steps
-            .iter()
-            .any(|s| s.tile == dep_step.tile && s.track == dep_step.track)
-        {
-            vehicle.reserved_steps.insert(0, dep_step);
-        }
+            .insert(0, ReservedRailStep::new(from, dep));
     }
 
     Some(ChosenTrainTrack {

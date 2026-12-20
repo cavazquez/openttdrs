@@ -101,9 +101,25 @@ fn kale_train_orientation_and_tiles_match_vehs() {
         assert_eq!((pair[1].0 - pair[0].0, pair[1].1 - pair[0].1), (32, 0));
     }
     let mut turns = 0;
+    // GetRailReservationTrackBits después de CallVehicleTicks, OpenTTD 16.0.
+    // Comparar las fases, independientemente del tiempo de descarga del tren.
+    let mut phases = Vec::new();
     for _ in 0..=500 {
         let slots = fleet.multi_unit_slots(2902).expect("train 138");
         let head = &state.vehicles[slots[0]];
+        let mut phase = [0; 2];
+        for (i, (y, branch)) in [(6, 0x20), (7, 0x10)].into_iter().enumerate() {
+            let pos = TileCoord::new(58, y);
+            let tile = state.map.get(pos).expect("switch");
+            assert_eq!(tile.m5 & 0x3f, [0x29, 0x15][i]);
+            phase[i] = openttdrs_core::decode_rail_reservation_m2_hi(tile.m2_hi);
+            if slots.iter().any(|&slot| state.vehicles[slot].pos == pos) {
+                assert_eq!(phase[i], branch, "wrong track under train 138 at {pos:?}");
+            }
+        }
+        if phases.last() != Some(&phase) {
+            phases.push(phase);
+        }
         for alpha in [0.0, 0.75] {
             let pose = extrapolate_vehicle_pose_with_map(head, alpha, Some(&state.map));
             let poses =
@@ -136,4 +152,5 @@ fn kale_train_orientation_and_tiles_match_vehs() {
         fleet.ensure_current(&state.vehicles);
     }
     assert!(turns > 0, "the route must actually reach the switches");
+    assert_eq!(phases, [[0, 0], [0x20, 0x10], [0, 0x10], [0, 0]]);
 }

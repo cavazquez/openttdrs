@@ -1422,6 +1422,98 @@ fn free_train_track_reservation_clears_station_reservation_bit() {
 }
 
 #[test]
+fn station_exit_looks_beyond_sixteen_tiles_but_stops_at_the_first_signal() {
+    let mut state = GameState::new(48, 8);
+    let point = |x| TileCoord::new(x, 4);
+    for x in 1..=42 {
+        state.map.set_kind(point(x), TileKind::Rail).unwrap();
+        state.map.set_mapt_m5(point(x), 0x10, 1).unwrap();
+    }
+    state.map.set_kind(point(1), TileKind::Station).unwrap();
+    state.map.set_mapt_m5(point(1), 0x50, 0).unwrap();
+    let mut train = Vehicle::new(1, VehicleKind::Train, point(1), point(42));
+    train.path = (2..=42).map(point).collect();
+    train.running = true;
+    apply_command(
+        &mut state,
+        &Command::PlaceRailSignal(point(38), 0, 128, 128, SIGTYPE_PATH),
+    )
+    .unwrap();
+    assert!(vehicle_segment_requires_path_reserve(&state.map, &train));
+    let steps = compute_train_reservation_with_settings(
+        &state.map,
+        std::slice::from_ref(&train),
+        0,
+        &HashSet::new(),
+        crate::PathfindingSettings::default(),
+    );
+    assert!(steps.iter().any(|step| step.tile == point(37)));
+    assert!(steps.iter().all(|step| step.tile.x < 38));
+    apply_command(
+        &mut state,
+        &Command::PlaceRailSignal(point(23), 0, 128, 128, SIGTYPE_BLOCK),
+    )
+    .unwrap();
+    assert!(!vehicle_segment_requires_path_reserve(&state.map, &train));
+}
+
+#[test]
+fn leaving_a_switch_keeps_the_reserved_curve_under_the_wagons() {
+    let mut map = crate::Map::new_flat(8, 8, 0);
+    let [first, second, exit] = [
+        TileCoord::new(3, 2),
+        TileCoord::new(3, 3),
+        TileCoord::new(4, 3),
+    ];
+    for (pos, bits) in [(first, 0x29), (second, 0x15), (exit, 1)] {
+        map.set_kind(pos, TileKind::Rail).unwrap();
+        map.set_mapt_m5(pos, 0x10, bits).unwrap();
+    }
+    let mut head = Vehicle::new(1, VehicleKind::Train, first, exit);
+    head.path = VecDeque::from([second, exit]);
+    head.no_network_route_to_order = true;
+    head.reserved_steps.push(ReservedRailStep::new(first, 0x20));
+    let chosen = choose_train_track_on_enter(&map, &mut head, None).unwrap();
+    assert_eq!(chosen.track, 0x10);
+    assert_eq!(
+        head.reserved_steps,
+        [
+            ReservedRailStep::new(first, 0x20),
+            ReservedRailStep::new(second, 0x10)
+        ]
+    );
+    head.pos = second;
+    head.path.pop_front();
+    head.running = true;
+    head.next_unit = Some(2);
+    let mut wagon = Vehicle::new(2, VehicleKind::Train, first, exit);
+    wagon.prev_unit = Some(1);
+    let mut vehicles = [head, wagon];
+    update_train_reservations_with_settings(
+        &map,
+        &mut vehicles,
+        crate::PathfindingSettings::default(),
+    );
+    assert!(
+        vehicles[0]
+            .reserved_steps
+            .contains(&ReservedRailStep::new(first, 0x20))
+    );
+    vehicles[1].pos = second;
+    update_train_reservations_with_settings(
+        &map,
+        &mut vehicles,
+        crate::PathfindingSettings::default(),
+    );
+    assert!(
+        !vehicles[0]
+            .reserved_steps
+            .iter()
+            .any(|step| step.tile == first)
+    );
+}
+
+#[test]
 fn choose_train_track_reserves_on_enter() {
     let mut state = GameState::new(10, 4);
     let y = 1;

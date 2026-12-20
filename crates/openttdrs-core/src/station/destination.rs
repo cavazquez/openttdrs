@@ -107,30 +107,45 @@ pub fn road_stop_tiles_for_station(
     station: TileCoord,
     from: TileCoord,
 ) -> Vec<TileCoord> {
-    let expected = match kind {
-        VehicleKind::Truck => 2,
-        VehicleKind::Bus | VehicleKind::Tram => 3,
-        _ => return Vec::new(),
-    };
-    let mut tiles = vec![station];
-    if let Some(logical) = stations.iter().find(|s| s.covers_tile(station)) {
-        tiles.push(logical.pos);
-        tiles.extend(logical.joined_tiles.iter().copied());
-    }
-    tiles.retain(|&pos| {
-        map.get(pos).is_some_and(|tile| {
-            tile.kind == TileKind::Station && super::station_type_from_m6(tile.m6) == expected
-        })
-    });
-    tiles.sort_unstable_by_key(|pos| {
-        (
-            pos.x.abs_diff(from.x) + pos.y.abs_diff(from.y),
-            pos.y,
-            pos.x,
-        )
-    });
+    let mut tiles: Vec<_> = road_stop_candidates(map, stations, kind, station).collect();
+    tiles.sort_unstable_by_key(|&pos| road_stop_order(pos, from));
     tiles.dedup();
     tiles
+}
+
+fn road_stop_order(pos: TileCoord, from: TileCoord) -> (u32, i32, i32) {
+    (
+        pos.x.abs_diff(from.x) + pos.y.abs_diff(from.y),
+        pos.y,
+        pos.x,
+    )
+}
+
+fn road_stop_candidates<'a>(
+    map: &'a Map,
+    stations: &'a [Station],
+    kind: VehicleKind,
+    station: TileCoord,
+) -> impl Iterator<Item = TileCoord> + 'a {
+    let expected = match kind {
+        VehicleKind::Truck => Some(2),
+        VehicleKind::Bus | VehicleKind::Tram => Some(3),
+        _ => None,
+    };
+    let logical = stations.iter().find(|s| s.covers_tile(station));
+    std::iter::once(station)
+        .chain(logical.map(|s| s.pos))
+        .chain(
+            logical
+                .into_iter()
+                .flat_map(|s| s.joined_tiles.iter().copied()),
+        )
+        .filter(move |&pos| {
+            map.get(pos).is_some_and(|tile| {
+                tile.kind == TileKind::Station
+                    && Some(super::station_type_from_m6(tile.m6)) == expected
+            })
+        })
 }
 
 /// Destino de movimiento según tipo de vehículo y orden.
@@ -202,9 +217,8 @@ pub fn resolve_order_destination_from_with_stations(
         (
             VehicleKind::Truck | VehicleKind::Bus | VehicleKind::Tram,
             VehicleOrder::Station { station, .. },
-        ) => road_stop_tiles_for_station(map, stations, kind, station, from)
-            .into_iter()
-            .next()
+        ) => road_stop_candidates(map, stations, kind, station)
+            .min_by_key(|&pos| road_stop_order(pos, from))
             .unwrap_or(station),
         (_, order) => order.destination(),
     }

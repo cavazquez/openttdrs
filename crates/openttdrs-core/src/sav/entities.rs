@@ -2345,7 +2345,7 @@ pub struct SavVehicle {
     pub train_crash_anim_pos: u16,
     /// Tren: `force_proceed` serializado como byte, sin normalizar flags.
     pub train_force_proceed: u8,
-    /// Tren: índice de `Train::track` (no máscara `TrackBits`).
+    /// Máscara nativa de `Train::track`, incluidos los estados especiales.
     pub train_track: u8,
     /// Tren: flags específicos (`Train::flags`).
     pub train_flags: u16,

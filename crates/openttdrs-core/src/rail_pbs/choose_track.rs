@@ -57,8 +57,12 @@ pub fn choose_train_track_on_enter(
         });
     }
 
-    let choice = tile_is_track_choice(map, enter_tile, enter_dir)
-        || rail_exit_choices(map, from, enter_dir).len() > 1;
+    // Sin ruta global, el controlador ya eligió la continuación física y
+    // comprobó el tráfico en ella. YAPF desde el centro de la casilla puede
+    // tomar la otra vía paralela, sin conexión con la entrada del tren.
+    let choice = !vehicle.no_network_route_to_order
+        && (tile_is_track_choice(map, enter_tile, enter_dir)
+            || rail_exit_choices(map, from, enter_dir).len() > 1);
 
     let (next, track, exit_dir) = if choice {
         if let Some((yapf_next, yapf_track, yapf_dir)) =
@@ -71,6 +75,9 @@ pub fn choose_train_track_on_enter(
                         vehicle.path.pop_front();
                     }
                 } else {
+                    // La ruta anterior puede no ser adyacente a la rama
+                    // elegida. Volver a buscar desde la nueva posición.
+                    vehicle.path.clear();
                     vehicle.path.push_front(yapf_next);
                 }
             }

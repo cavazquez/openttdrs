@@ -1058,6 +1058,7 @@ fn unload_vehicles_impl<const PROFILE: bool>(
     loaded_this_tick: &[bool],
     unloaded_this_tick: &mut [bool],
 ) -> [u64; 8] {
+    let fully_indexed = stations_are_fully_map_indexed(state);
     let profile = UnloadProfile::default();
     let mut delivered_industries = Vec::new();
     for (i, loaded_flag) in loaded_this_tick
@@ -1105,13 +1106,15 @@ fn unload_vehicles_impl<const PROFILE: bool>(
         state.vehicles[i].ensure_packets_from_legacy();
         let vpos = state.vehicles[i].pos;
         let vcargo_type = state.vehicles[i].cargo_type;
-        let Some(station_idx) = station_index_at_vehicle(state, &state.vehicles[i]) else {
+        let Some(station_idx) = indexed_vehicle_station(state, fully_indexed, &state.vehicles[i])
+        else {
             continue;
         };
         if !vehicle_should_unload_at_station(
             &state.vehicles[i],
             &state.vehicles[order_vehicle_idx],
             state,
+            station_idx,
         ) {
             continue;
         }
@@ -1553,6 +1556,7 @@ pub(super) fn load_vehicles(
     loaded_this_tick: &mut [bool],
     unloaded_this_tick: &[bool],
 ) {
+    let fully_indexed = stations_are_fully_map_indexed(state);
     release_invalid_vehicle_reservations(state);
     // Si no existe ninguna fuente posible, ningún vehículo puede iniciar una
     // carga este tick. Evitar el barrido de toda la flota es especialmente
@@ -1569,7 +1573,7 @@ pub(super) fn load_vehicles(
             && vehicle
                 .current_order_ref()
                 .is_some_and(|order| order.is_station_like() && !order.no_load())
-            && station_index_at_vehicle(state, vehicle).is_some()
+            && indexed_vehicle_station(state, fully_indexed, vehicle).is_some()
     });
     if !has_loadable_supply
         && !has_pending_empty_station_attempt
@@ -1602,7 +1606,12 @@ pub(super) fn load_vehicles(
         // El refit de estación se evalúa antes de los filtros de capacidad y
         // de locomotora sin vagón: `HandleStationRefit` forma parte de la
         // misma fase que la carga y no depende de que haya stock disponible.
-        if let Some(station_idx) = station_index_at_vehicle(state, &state.vehicles[i]) {
+        if state.vehicles[i]
+            .current_order_ref()
+            .is_some_and(|o| o.station_refit_requested())
+            && let Some(station_idx) =
+                indexed_vehicle_station(state, fully_indexed, &state.vehicles[i])
+        {
             maybe_refit_at_station(state, i, station_idx);
         }
         let allow_top_up = state.vehicles[order_vehicle_idx]
@@ -1670,11 +1679,10 @@ pub(super) fn load_vehicles(
             continue;
         }
         let vehicle_kind = state.vehicles[i].kind;
-        let Some(station_idx) = station_index_for_industry_load(state, &state.vehicles[i]) else {
-            // `station_index_for_industry_load` ya consulta la estación física
-            // antes de contemplar el caso especial de una industria. Repetir
-            // `station_index_at_vehicle` aquí hacía una segunda búsqueda para
-            // cada vehículo que circula fuera de una estación.
+        let physical_station = indexed_vehicle_station(state, fully_indexed, &state.vehicles[i]);
+        let Some(station_idx) = physical_station
+            .or_else(|| station_index_for_industry_load(state, fully_indexed, &state.vehicles[i]))
+        else {
             continue;
         };
         let Some(station) = state.stations.get(station_idx) else {
@@ -1686,11 +1694,10 @@ pub(super) fn load_vehicles(
         if !station_matches_current_order(&state.vehicles[order_vehicle_idx], station.pos) {
             continue;
         }
-        let physically_at =
-            station_index_at_vehicle(state, &state.vehicles[i]) == Some(station_idx);
-        if physically_at {
+        if physical_station.is_some() {
             crate::news::first_arrival(state, order_vehicle_idx, station_idx);
         }
+        let physically_at = physical_station == Some(station_idx);
 
         if unloaded_this_tick[i] {
             continue;
@@ -1934,7 +1941,14 @@ fn finish_consist_unloading(state: &mut GameState, unloaded_this_tick: &[bool]) 
             state.vehicles[idx].cargo == 0 && state.vehicles[idx].aircraft_mail_packets.is_empty()
         });
         if !all_empty {
-            state.vehicles[head_idx].cargo_unloading = true;
+            // KEEP y la mercancía que ya se volvió a cargar no cuentan como
+            // descarga pendiente. La cabeza vacía sólo refleja a los vagones
+            // hasta que termine su último lote.
+            let pending = units.iter().any(|&idx| {
+                let unit = &state.vehicles[idx];
+                unit.cargo_unloading && (unit.cargo != 0 || !unit.aircraft_mail_packets.is_empty())
+            });
+            state.vehicles[head_idx].cargo_unloading = pending;
             continue;
         }
         for &idx in &units {
@@ -2816,7 +2830,10 @@ fn try_load_from_industry(
     #[allow(clippy::cast_possible_truncation)]
     let count = load.min(u32::from(u16::MAX)) as u16;
     let mut packet = crate::cargo_packet::CargoPacket::new(output, count, source);
-    packet.first_station = Some(station_pos);
+    // La recogida directa en la industria usa una estación cercana para
+    // buscar la oferta. Esa estación aún no fue visitada por el camión.
+    let direct_pickup = state.vehicles[vehicle_idx].pos == source && source != station_pos;
+    packet.first_station = (!direct_pickup).then_some(station_pos);
     let order_hop = crate::VehicleOrder::get_next_stopping_station(
         &state.vehicles[order_vehicle_idx].orders,
         state.vehicles[order_vehicle_idx].cur_implicit_order_index,
@@ -2837,7 +2854,7 @@ fn try_load_from_industry(
         order_hop,
         &mut state.random,
     );
-    packet.update_loading_tile(station_pos);
+    packet.update_loading_tile(if direct_pickup { source } else { station_pos });
     let first_pickup = state.vehicles[vehicle_idx].cargo == 0
         && state.vehicles[vehicle_idx].aircraft_mail_packets.is_empty();
     if first_pickup {
@@ -3120,14 +3137,12 @@ fn vehicle_should_unload_at_station(
     vehicle: &crate::Vehicle,
     order_vehicle: &crate::Vehicle,
     state: &GameState,
+    station_idx: usize,
 ) -> bool {
     if vehicle.cargo == 0 {
         return false;
     }
     // En parada física (bahía road o plataforma rail) o descarga gradual en curso.
-    let Some(station_idx) = station_index_at_vehicle(state, vehicle) else {
-        return false;
-    };
     let at_stop = station::vehicle_at_road_stop(&state.map, vehicle)
         || vehicle.cargo_unloading
         || vehicle_at_cached_station(state, vehicle, &state.stations[station_idx]);
@@ -3226,6 +3241,10 @@ fn vehicle_at_cached_station(
     station::vehicle_physically_at_station_with_footprint(&state.map, vehicle, station, footprint)
 }
 
+fn station_index_at_vehicle(state: &GameState, vehicle: &crate::Vehicle) -> Option<usize> {
+    indexed_vehicle_station(state, stations_are_fully_map_indexed(state), vehicle)
+}
+
 /// Busca la estación física una sola vez al comenzar el servicio.
 pub(super) fn station_arrival(state: &mut GameState, index: usize) {
     let v = &state.vehicles[index];
@@ -3237,7 +3256,12 @@ pub(super) fn station_arrival(state: &mut GameState, index: usize) {
     }
 }
 
-fn station_index_at_vehicle(state: &GameState, vehicle: &crate::Vehicle) -> Option<usize> {
+// La carga cambia el inventario, nunca la identidad ni los andenes.
+fn indexed_vehicle_station(
+    state: &GameState,
+    fully_indexed: bool,
+    vehicle: &crate::Vehicle,
+) -> Option<usize> {
     let vehicle = station_reference_vehicle(state, vehicle);
     if let Some(indexed) = state
         .runtime
@@ -3262,7 +3286,7 @@ fn station_index_at_vehicle(state: &GameState, vehicle: &crate::Vehicle) -> Opti
     // OpenTTD y el índice cubre sus teselas. Fuera de `MP_STATION`/aeropuerto
     // no hay nada que buscar. Los mapas nativos aún admiten paradas adyacentes
     // (y estaciones en road tiles), de modo que conservan el fallback.
-    if stations_are_fully_map_indexed(state)
+    if fully_indexed
         && !matches!(
             state.map.get_kind(vehicle.pos),
             Some(TileKind::Station | TileKind::Airport)
@@ -3304,14 +3328,14 @@ fn station_reference_vehicle<'a>(
     vehicle
 }
 
-/// Estación válida para cargar desde industria: en la parada o sobre la tesela de la industria.
-fn station_index_for_industry_load(state: &GameState, vehicle: &crate::Vehicle) -> Option<usize> {
-    if let Some(idx) = station_index_at_vehicle(state, vehicle) {
-        return Some(idx);
-    }
+/// Alternativa para cargar sobre la industria cuando falta una parada física.
+fn station_index_for_industry_load(
+    state: &GameState,
+    fully_indexed: bool,
+    vehicle: &crate::Vehicle,
+) -> Option<usize> {
     let vpos = vehicle.pos;
-    if stations_are_fully_map_indexed(state) && state.map.get_kind(vpos) != Some(TileKind::Industry)
-    {
+    if fully_indexed && state.map.get_kind(vpos) != Some(TileKind::Industry) {
         return None;
     }
     state
@@ -3682,7 +3706,8 @@ mod tests {
         assert!(vehicle_should_unload_at_station(
             &state.vehicles[1],
             &state.vehicles[0],
-            &state
+            &state,
+            0,
         ));
         unload_vehicles(&mut state, 1, &[false; 2], &mut unloaded);
         assert!(state.vehicles[1].cargo < 10);
@@ -4861,6 +4886,31 @@ mod tests {
         assert!(state.vehicles[1].cargo > 0);
         assert_eq!(state.vehicles[0].current_order, 0);
         assert!(state.vehicles[0].cargo_unloading);
+    }
+
+    #[test]
+    fn last_unload_releases_empty_engine_with_reloaded_wagon() {
+        let mut state = GameState::new(6, 6);
+        let pos = TileCoord::new(2, 2);
+        let mut head = crate::Vehicle::new(1, VehicleKind::Train, pos, pos);
+        head.next_unit = Some(2);
+        head.cargo_unloading = true;
+        head.orders = vec![
+            crate::VehicleOrder::station(pos),
+            crate::VehicleOrder::station(TileCoord::new(4, 4)),
+        ];
+        let mut loaded = crate::Vehicle::new(2, VehicleKind::Train, pos, pos);
+        loaded.prev_unit = Some(1);
+        loaded.next_unit = Some(3);
+        loaded.cargo = 30;
+        let mut last = crate::Vehicle::new(3, VehicleKind::Train, pos, pos);
+        last.prev_unit = Some(2);
+        state.vehicles.extend([head, loaded, last]);
+        state.runtime.fleet_index.rebuild(&state.vehicles);
+        super::finish_consist_unloading(&mut state, &[false, false, true]);
+        assert!(!state.vehicles[0].cargo_transfer_active());
+        assert_eq!(state.vehicles[0].current_order, 0);
+        assert_eq!(state.vehicles[1].cargo, 30);
     }
 
     #[test]

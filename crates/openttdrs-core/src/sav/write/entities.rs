@@ -988,7 +988,18 @@ pub(crate) fn stnn_records_with_cargo(
         }
         write_gamma(0, &mut rec)?; // speclist
         write_road_stop_data(&mut rec, state, st, map_w)?;
-        out.push(rec);
+        // ORDL, MAP2 y CAPA contienen el StationID del pool. CH_TABLE
+        // requiere un registro vacío por cada hueco, igual que DEPT.
+        let id = station_id_for_index(state, station_index)
+            .ok_or_else(|| SavError::BadFormat("StationID fuera del pool".into()))?;
+        let slot = usize::from(id);
+        if slot >= out.len() {
+            out.resize_with(slot + 1, Vec::new);
+        }
+        if !out[slot].is_empty() {
+            return Err(SavError::BadFormat(format!("StationID duplicado: {id}")));
+        }
+        out[slot] = rec;
     }
     Ok(out)
 }
@@ -2252,7 +2263,8 @@ mod tests {
         state.stations.push(airport);
 
         let records = stnn_records(&state, 16).expect("STNN records");
-        assert_eq!(records[0][0], FACIL_AIRPORT);
+        assert!(records[..10].iter().all(Vec::is_empty));
+        assert_eq!(records[10][0], FACIL_AIRPORT);
         let chunk = stnn_chunk(&records).expect("STNN chunk");
         let rows = crate::sav::table::parse_table_chunk(&chunk[5..], false).expect("table");
         let normal = match record_get(&rows[0].1, "normal") {

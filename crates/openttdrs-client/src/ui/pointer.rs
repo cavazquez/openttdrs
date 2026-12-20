@@ -81,9 +81,14 @@ pub(crate) struct RightPointerGesture {
     pub(crate) pan_delta: Vec2,
 }
 
+impl RightPointerGesture {
+    pub(crate) const fn controlling_map(&self) -> bool {
+        self.owned || self.pan_delta.x != 0.0 || self.pan_delta.y != 0.0
+    }
+}
+
 pub(crate) fn update_right_pointer_gesture(
     mouse: Res<ButtonInput<MouseButton>>,
-    motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     capture: PointerCapture,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut gesture: ResMut<RightPointerGesture>,
@@ -115,8 +120,7 @@ pub(crate) fn update_right_pointer_gesture(
     let delta = cursor
         .zip(gesture.previous_cursor)
         .map(|(now, before)| now - before)
-        .filter(|delta| *delta != Vec2::ZERO)
-        .unwrap_or(motion.delta);
+        .unwrap_or_default();
     gesture.previous_cursor = cursor;
     gesture.distance += delta.length();
     gesture.pending_delta += delta;
@@ -208,6 +212,12 @@ pub(super) mod tests {
             world
                 .resource_mut::<ButtonInput<MouseButton>>()
                 .press(MouseButton::Right);
+            gesture_frame(&mut world, Vec2::ZERO);
+            world
+                .query::<&mut Window>()
+                .single_mut(&mut world)
+                .unwrap()
+                .set_cursor_position(Some(Vec2::new(560.0, 300.0)));
             gesture_frame(&mut world, Vec2::new(160.0, 0.0));
             assert_eq!(
                 world.get::<Transform>(camera).unwrap().translation.x,
@@ -223,6 +233,22 @@ pub(super) mod tests {
                 orientation
             );
         }
+    }
+
+    #[test]
+    fn stationary_cursor_ignores_raw_absolute_device_reports() {
+        let (mut world, camera) = gesture_world(1.0);
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        for _ in 0..3 {
+            gesture_frame(&mut world, Vec2::new(400., 300.));
+        }
+        assert_eq!(
+            world.get::<Transform>(camera).unwrap().translation,
+            Vec3::ZERO
+        );
+        assert!(!world.resource::<RightPointerGesture>().dragged);
     }
 
     #[test]
@@ -334,7 +360,18 @@ pub(super) mod tests {
         world
             .resource_mut::<ButtonInput<MouseButton>>()
             .press(MouseButton::Right);
+        gesture_frame(&mut world, Vec2::ZERO);
+        world
+            .query::<&mut Window>()
+            .single_mut(&mut world)
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(403.0, 300.0)));
         gesture_frame(&mut world, Vec2::new(3.0, 0.0));
+        world
+            .query::<&mut Window>()
+            .single_mut(&mut world)
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(400.0, 300.0)));
         gesture_frame(&mut world, Vec2::new(-3.0, 0.0));
         world
             .resource_mut::<ButtonInput<MouseButton>>()

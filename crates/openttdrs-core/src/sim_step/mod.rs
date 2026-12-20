@@ -233,7 +233,7 @@ pub(crate) fn step(state: &mut GameState) {
     state.runtime.begin_tick_visual_delta();
     state.ensure_companies();
     sync_vehicle_breakdown_setting(state);
-    state.runtime.fleet_index.rebuild(&state.vehicles);
+    state.runtime.fleet_index.ensure_current(&state.vehicles);
     crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
     state
         .runtime
@@ -292,7 +292,7 @@ pub fn step_profiled(state: &mut GameState) -> TickPhaseTimings {
     state.runtime.begin_tick_visual_delta();
     state.ensure_companies();
     sync_vehicle_breakdown_setting(state);
-    state.runtime.fleet_index.rebuild(&state.vehicles);
+    state.runtime.fleet_index.ensure_current(&state.vehicles);
     crate::train_consist::orient_backing_trains(&mut state.vehicles, &state.runtime.fleet_index);
     state
         .runtime
@@ -373,7 +373,7 @@ pub fn step_profiled(state: &mut GameState) -> TickPhaseTimings {
     movement::move_vehicles(state);
     timings.vehicle_move_ns = nanos(vehicle_move);
     let collisions = Instant::now();
-    crate::train_collision::resolve_train_collisions(state);
+    crate::train_collision::resolve_moving_train_collisions(state);
     timings.train_collision_ns = nanos(collisions);
     let crashed = Instant::now();
     crate::ground_crash::tick_crashed_vehicles(state);
@@ -432,6 +432,9 @@ fn refresh_road_stop_statuses(state: &mut GameState) {
         if vehicle.crashed || !vehicle.is_consist_head() {
             continue;
         }
+        if !crate::road_movement::rvsb::is_bay_road_state(vehicle.road_state) {
+            continue;
+        }
         let compatible = match vehicle.kind {
             crate::VehicleKind::Bus | crate::VehicleKind::Tram => crate::StopKind::BusStop,
             crate::VehicleKind::Truck => crate::StopKind::TruckStop,
@@ -442,9 +445,6 @@ fn refresh_road_stop_statuses(state: &mut GameState) {
         }) else {
             continue;
         };
-        if !crate::road_movement::rvsb::is_bay_road_state(vehicle.road_state) {
-            continue;
-        }
         if vehicle.road_state & crate::road_movement::rvsb::RVSB_USING_SECOND_BAY != 0 {
             statuses[index] &= !crate::station::ROAD_STOP_STATUS_BAY1_FREE;
         } else {
@@ -993,13 +993,15 @@ fn phase_pbs_reservations_with_wait_retry(state: &mut GameState, allow_stuck_wai
     };
     let station_reservations_before = station_reservation_tiles(state);
     let dirty_before = state.runtime.reservation_tile_dirty.len();
-    crate::rail_pbs::update_train_reservations_incremental_with_wormholes_and_acceleration_phase(
+    state.runtime.fleet_index.ensure_current(&state.vehicles);
+    crate::rail_pbs::update_reservations_indexed(
         &state.map,
         &mut state.vehicles,
         state.pathfinding,
         wh_pbs,
         state.train_acceleration_model,
         allow_stuck_wait_retry,
+        &state.runtime.fleet_index,
     );
     trigger_station_path_reservation_animations(state, &station_reservations_before);
     crate::rail_pbs::sync_reservations_to_map(
@@ -1333,7 +1335,7 @@ pub(super) fn trigger_pending_road_stop_departure(
 /// Movimiento de vehículos, colisiones y PBS post-move.
 fn phase_movement(state: &mut GameState) {
     movement::move_vehicles(state);
-    crate::train_collision::resolve_train_collisions(state);
+    crate::train_collision::resolve_moving_train_collisions(state);
     crate::ground_crash::tick_crashed_vehicles(state);
     // OpenTTD sigue/libera la reserva al cruzar tesela; recalcular evita un tick de retraso.
     phase_pbs_reservations_after_movement(state);

@@ -57,7 +57,14 @@ fn spawn_newgrf_stack_children(
         .first()
         .map(|layer| layer.handle.clone())
         .unwrap_or_else(|| {
-            trucks.for_vehicle_with_catalog(vehicle, pose, None, None, &sim.state.engine_catalog)
+            trucks.for_vehicle_with_catalog(
+                vehicle,
+                pose,
+                None,
+                None,
+                &sim.state.engine_catalog,
+                &sim.state.map,
+            )
         });
     // VehicleSpriteSeq has eight slots in OpenTTD. Keep stable child entities
     // for all slots so a later load/unload transition can reveal a new layer
@@ -279,6 +286,7 @@ pub(crate) fn spawn_initial_vehicles(
                     Some(company),
                     Some(vehicle_owner_colour(sim, vehicle)),
                     &sim.state.engine_catalog,
+                    &sim.state.map,
                 )
             });
         let vehicle_entity = commands
@@ -484,11 +492,12 @@ fn spawn_consist_trailer_sprites(
     let owner_colour = Some(vehicle_owner_colour(sim, head));
     let ids = fleet_index.consist(head.id);
     let train_poses = (head.kind == VehicleKind::Train).then(|| {
-        let slots: Vec<_> = ids.iter().filter_map(|&id| fleet_index.slot(id)).collect();
-        openttdrs_core::train_consist::consist_render_poses_indexed(
+        let slots = fleet_index.multi_unit_slots(head.id).unwrap_or_default();
+        openttdrs_core::train_consist::consist_render_poses_with_map(
             &sim.state.vehicles,
-            &slots,
+            slots,
             extrapolate_vehicle_pose(head, 0.0),
+            Some(&sim.state.map),
         )
     });
     for (i, &uid) in ids.iter().enumerate().skip(1) {
@@ -546,6 +555,7 @@ fn spawn_consist_trailer_sprites(
                     Some(company),
                     owner_colour,
                     &sim.state.engine_catalog,
+                    &sim.state.map,
                 )
             });
         let unit_entity = commands

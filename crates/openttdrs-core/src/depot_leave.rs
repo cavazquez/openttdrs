@@ -87,6 +87,40 @@ pub(crate) fn tick_train_stay_in_depot_indexed(
         .map_or(0, |e| e.power_hp);
 
     let unit_ids = fleet.consist(head_id);
+    // Un SAV puede capturar la entrada con la locomotora ya dentro y los
+    // últimos vagones en la vía. No invertir la cabeza sobre la boca ni
+    // proyectar vagones al otro lado del edificio.
+    if vehicle.train_track == 1 << 7
+        && vehicle.cur_speed > 0
+        && vehicle.dest == head_pos
+        && vehicle
+            .current_order_ref()
+            .is_some_and(|order| order.is_depot())
+        && unit_ids.iter().any(|&id| {
+            fleet
+                .slot(id)
+                .is_some_and(|slot| vehicles[slot].pos != head_pos)
+        })
+    {
+        let mouth = rail_depot_mouth_dir(map, head_pos).unwrap_or_default();
+        for &id in unit_ids {
+            if let Some(slot) = fleet.slot(id) {
+                let unit = &mut vehicles[slot];
+                unit.pos = head_pos;
+                unit.rail_tile_history.clear();
+                unit.train_span_offset = 0;
+                unit.direction = train_depot_facing(mouth);
+                unit.curve_prev_direction = unit.direction;
+                unit.depot_leave_cleared = false;
+                unit.cur_speed = 0;
+                unit.subspeed = 0;
+                unit.rail_pixel = 0;
+                unit.progress = 0;
+            }
+        }
+        vehicles[index].advance_destination_after_arrival_with_catalog(engine_catalog);
+        return true;
+    }
     for &id in unit_ids {
         let Some(slot) = fleet.slot(id) else {
             return false;
@@ -454,6 +488,40 @@ mod tests {
     };
     use crate::test_fixtures::SandboxMap;
     use crate::vehicle::VehicleOrder;
+
+    #[test]
+    fn resume_depot_entry_with_wagons_outside() {
+        let mut state = SandboxMap::flat_rich(12, 12, 1);
+        let depot = TileCoord::new(5, 5);
+        let outside = TileCoord::new(5, 6);
+        apply_command(&mut state, &Command::PlaceRail(outside)).unwrap();
+        apply_command(&mut state, &Command::PlaceRailDepotDir(depot, 1)).unwrap();
+        let mut head = Vehicle::new(1, VehicleKind::Train, depot, depot);
+        head.train_track = 128;
+        head.depot_leave_cleared = false;
+        head.cur_speed = 61;
+        head.orders = vec![
+            VehicleOrder::depot_pass_through(depot),
+            VehicleOrder::station(outside),
+        ];
+        head.next_unit = Some(2);
+        let mut tail = Vehicle::new(2, VehicleKind::Train, outside, depot);
+        tail.prev_unit = Some(1);
+        state.vehicles = vec![head, tail];
+        assert!(tick_train_stay_in_depot(
+            &mut state.map,
+            &mut state.vehicles,
+            0,
+            state.pathfinding
+        ));
+        assert!(
+            state
+                .vehicles
+                .iter()
+                .all(|u| u.pos == depot && u.cur_speed == 0)
+        );
+        assert_eq!(state.vehicles[0].current_order, 1);
+    }
 
     #[test]
     fn train_waits_37_ticks_before_leaving_depot() {

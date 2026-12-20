@@ -11,7 +11,9 @@ use std::io::{BufWriter, Write};
 use std::sync::Mutex;
 
 use bevy::prelude::*;
-use openttdrs_core::{extrapolate_vehicle_pose, vehicle_render_direction_at, vehicle_subtile_at};
+use openttdrs_core::{
+    FleetIndex, VehicleKind, vehicle_sprite_direction_at_with_map, vehicle_subtile_at_with_map,
+};
 
 use crate::bevy_app::UpdateSet;
 use crate::simulation::SimClock;
@@ -74,6 +76,7 @@ fn record_render_trace(
     sim: Res<SimWorld>,
     sim_clock: Res<SimClock>,
     mut frame: Local<u64>,
+    mut fleet: Local<FleetIndex>,
 ) {
     let Some(writer) = &trace.writer else {
         return;
@@ -83,10 +86,33 @@ fn record_render_trace(
     };
     let tick = sim.state.tick.get();
     let alpha = sim_clock.tick_alpha;
-    for v in &sim.state.vehicles {
-        let pose = extrapolate_vehicle_pose(v, alpha);
-        let sprite_dir = vehicle_render_direction_at(v, pose);
-        let logical_pose = extrapolate_vehicle_pose(v, 0.0);
+    let vehicles = &sim.state.vehicles;
+    let map = &sim.state.map;
+    fleet.ensure_current(vehicles);
+    let mut poses: Vec<_> = vehicles
+        .iter()
+        .map(|v| crate::render::vehicle_pose_for_construction(v, alpha, &sim.state))
+        .collect();
+    for (i, head) in vehicles.iter().enumerate() {
+        if head.kind != VehicleKind::Train || !head.is_consist_head() {
+            continue;
+        }
+        let Some(slots) = fleet.multi_unit_slots(head.id) else {
+            continue;
+        };
+        let chain = openttdrs_core::train_consist::consist_render_poses_with_map(
+            vehicles,
+            slots,
+            poses[i],
+            Some(map),
+        );
+        for (&slot, pose) in slots.iter().zip(chain) {
+            poses[slot] = pose;
+        }
+    }
+    for (v, pose) in vehicles.iter().zip(poses) {
+        let sprite_dir = vehicle_sprite_direction_at_with_map(v, pose, Some(map));
+        let logical_pose = crate::render::vehicle_pose_for_construction(v, 0.0, &sim.state);
         let logical_world = crate::render::vehicle_sprite_pos_at_with_catalog(
             v,
             &sim.state.map,
@@ -99,8 +125,9 @@ fn record_render_trace(
             pose,
             Some(&sim.state.engine_catalog),
         );
-        let (logical_sub_x, logical_sub_y) = vehicle_subtile_at(v, logical_pose);
-        let (extrap_sub_x, extrap_sub_y) = vehicle_subtile_at(v, pose);
+        let (logical_sub_x, logical_sub_y) =
+            vehicle_subtile_at_with_map(v, logical_pose, Some(map));
+        let (extrap_sub_x, extrap_sub_y) = vehicle_subtile_at_with_map(v, pose, Some(map));
         let _ = writeln!(
             writer,
             "{},{},{:.4},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{:.3},{:.2},{:.2},{:.2},{:.2},{:.4},{:.4}",
@@ -227,7 +254,7 @@ mod tests {
         vehicle.engine_id = Some(custom.id);
         sim.state.vehicles.push(vehicle);
 
-        let expected_pose = extrapolate_vehicle_pose(&sim.state.vehicles[0], 0.0);
+        let expected_pose = openttdrs_core::extrapolate_vehicle_pose(&sim.state.vehicles[0], 0.0);
         let expected = crate::render::vehicle_sprite_pos_at_with_catalog(
             &sim.state.vehicles[0],
             &sim.state.map,

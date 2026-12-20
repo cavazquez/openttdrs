@@ -194,12 +194,13 @@ impl super::model::Vehicle {
                 true
             }
             crate::vehicle::order::VehicleOrder::Depot {
-                stop: false,
+                stop,
+                depot,
                 unbunch,
                 ..
             } => {
                 // Servicio opcional: saltar si no hace falta.
-                if !unbunch && !self.needs_servicing {
+                if !stop && !unbunch && !self.needs_servicing {
                     self.increment_real_order_index();
                     return self.update_order_dest_with_stations_impl(
                         map,
@@ -208,13 +209,12 @@ impl super::model::Vehicle {
                         depot_index,
                     );
                 }
-                self.apply_order_destination_with_stations(map, stations, order);
-                true
-            }
-            crate::vehicle::order::VehicleOrder::Depot {
-                depot, stop: true, ..
-            } => {
-                // Depósito concreto; si no existe en mapa, buscar el más cercano.
+                if !stop && depot != crate::VehicleOrder::NEAREST_DEPOT {
+                    self.apply_order_destination_with_stations(map, stations, order);
+                    return true;
+                }
+                // La orden dinámica resuelve el destino al ejecutarse. Una
+                // parada fija también busca alternativa si el depósito desapareció.
                 if map.get(depot).is_none()
                     || !matches!(
                         map.get_kind(depot),
@@ -524,19 +524,20 @@ impl super::model::Vehicle {
         map: &crate::map::Map,
         stations: &[crate::station::Station],
     ) {
-        self.sync_order_destination_impl(map, stations, None);
+        self.sync_order_destination_impl(map, stations, None, None);
     }
 
     /// Shares depot candidates within a batch that does not mutate the map.
     /// Callers create a fresh index for each batch so deleted or new depots
     /// are visible without retaining a chosen destination across ticks.
-    pub(crate) fn sync_order_destination_with_depot_index(
+    pub(crate) fn sync_order_destination_with_indexes(
         &mut self,
         map: &crate::map::Map,
         stations: &[crate::station::Station],
         index: &mut crate::depot::DepotSpatialIndex,
+        terminals: &crate::TerminalSpatialIndex,
     ) {
-        self.sync_order_destination_impl(map, stations, Some(index));
+        self.sync_order_destination_impl(map, stations, Some(index), Some(terminals));
     }
 
     fn sync_order_destination_impl(
@@ -544,12 +545,34 @@ impl super::model::Vehicle {
         map: &crate::map::Map,
         stations: &[crate::station::Station],
         depot_index: Option<&mut crate::depot::DepotSpatialIndex>,
+        terminals: Option<&crate::TerminalSpatialIndex>,
     ) {
         if self.orders.is_empty() {
             return;
         }
         self.sanitize_current_order();
         self.update_real_order_index();
+        // Sólo acotar la búsqueda de la orden directa de carretera.
+        // Los saltos condicionales y las alternativas de depósito necesitan
+        // conservar la lista completa. Comprobar covers_tile como en el
+        // resolutor lineal porque el índice también guarda candidatos de MAP2.
+        let stations = if let Some(index) = terminals
+            && matches!(
+                self.kind,
+                crate::VehicleKind::Truck | crate::VehicleKind::Bus | crate::VehicleKind::Tram
+            )
+            && let Some(crate::VehicleOrder::Station { station, .. }) =
+                self.orders.get(self.current_order)
+        {
+            index
+                .at(*station)
+                .iter()
+                .filter_map(|&i| stations.get(i))
+                .find(|s| s.covers_tile(*station))
+                .map_or(&[][..], std::slice::from_ref)
+        } else {
+            stations
+        };
         let _ = self.update_order_dest_with_stations_impl(map, stations, 0, depot_index);
     }
 
@@ -582,6 +605,66 @@ mod tests {
     use crate::map::{Map, TileKind};
     use crate::vehicle::order::OrderConditionKind;
     use crate::{Command, GameState, TileCoord, Vehicle, VehicleKind, VehicleOrder, apply_command};
+
+    #[test]
+    fn indexed_stop_keeps_nearest_tie_break_and_observes_removal_and_rejoining() {
+        let mut map = Map::new_flat(10, 10, 0);
+        let anchor = TileCoord::new(4, 3);
+        let pos = TileCoord::new(4, 5);
+        let a = TileCoord::new(3, 5);
+        let b = TileCoord::new(5, 5);
+        for tile in [a, b] {
+            let mut data = map.get(tile).expect("road stop");
+            data.kind = TileKind::Station;
+            data.m6 = 2 << 3;
+            map.set_tile(tile, data).expect("tile");
+        }
+        let mut vehicle = Vehicle::new(21, VehicleKind::Truck, pos, anchor);
+        vehicle.orders = vec![VehicleOrder::station(anchor)];
+        let mut stations = [
+            crate::Station::new(TileCoord::new(0, 0)),
+            crate::Station::new(anchor),
+        ];
+        let mut index = crate::TerminalSpatialIndex::default();
+        for (joined, expected) in [
+            (vec![b, a, b], a),
+            (vec![b], b),
+            (vec![], anchor),
+            (vec![a], a),
+        ] {
+            stations[1].joined_tiles = joined;
+            index.ensure_current(&map, &stations);
+            let mut reference = vehicle.clone();
+            reference.sync_order_destination_with_stations(&map, &stations);
+            vehicle.sync_order_destination_with_indexes(
+                &map,
+                &stations,
+                &mut DepotSpatialIndex::default(),
+                &index,
+            );
+            assert_eq!(vehicle.dest, reference.dest);
+            assert_eq!(vehicle.dest, expected);
+        }
+    }
+
+    #[test]
+    fn unbunch_resolves_the_nearest_depot_without_overwriting_the_order() {
+        let map = depot_map();
+        let mut v = Vehicle::new(
+            27,
+            VehicleKind::Bus,
+            TileCoord::new(3, 3),
+            TileCoord::new(5, 5),
+        );
+        let mut order = VehicleOrder::depot_pass_through(VehicleOrder::NEAREST_DEPOT);
+        if let VehicleOrder::Depot { unbunch, .. } = &mut order {
+            *unbunch = true;
+        }
+        v.orders = vec![order];
+        v.sync_order_destination(&map);
+        assert_eq!(v.dest, TileCoord::new(3, 2));
+        assert_eq!(v.orders, vec![order]);
+    }
 
     #[test]
     fn unbunch_depot_is_visited_even_without_a_service_due() {
@@ -778,7 +861,12 @@ mod tests {
         for vehicle in vehicles {
             let mut expected = vehicle.clone();
             expected.sync_order_destination_with_stations(map, &[]);
-            vehicle.sync_order_destination_with_depot_index(map, &[], &mut index);
+            vehicle.sync_order_destination_with_indexes(
+                map,
+                &[],
+                &mut index,
+                &crate::TerminalSpatialIndex::default(),
+            );
             assert_eq!(
                 serde_json::to_value(&*vehicle).expect("indexed vehicle"),
                 serde_json::to_value(expected).expect("scalar vehicle")

@@ -1,7 +1,4 @@
-//! Optional vehicle-following camera for reproducible live route checks.
-//! `OPENTTDRS_FOLLOW_VEHICLE=<id>` selects an existing unit without editing its
-//! orders, map or simulation. The normal client installs no extra system.
-
+//! Seguimiento interactivo y trazas opcionales para verificar recorridos.
 use super::*;
 use crate::render::{
     VehicleSprite, vehicle_pose_for_construction, vehicle_sprite_pos_at_with_catalog,
@@ -19,26 +16,32 @@ struct FollowTrace {
 }
 
 pub(super) fn install(app: &mut App) {
-    let Ok(raw) = std::env::var("OPENTTDRS_FOLLOW_VEHICLE") else {
-        return;
-    };
-    let Ok(id) = raw.parse() else {
-        warn!("OPENTTDRS_FOLLOW_VEHICLE debe ser un id de vehículo");
-        return;
-    };
-    app.insert_resource(FollowVehicle(id)).add_systems(
+    if let Some(id) = std::env::var("OPENTTDRS_FOLLOW_VEHICLE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+    {
+        app.insert_resource(FollowVehicle(id));
+    }
+    app.add_systems(
+        Update,
+        release_on_manual_control
+            .before(apply_camera_focus_request)
+            .in_set(UpdateSet::Camera)
+            .run_if(in_state(ClientScreen::InGame).and_then(resource_exists::<FollowVehicle>)),
+    )
+    .add_systems(
         Update,
         follow_vehicle
             .after(move_camera)
             .in_set(UpdateSet::Camera)
-            .run_if(in_state(ClientScreen::InGame)),
+            .run_if(in_state(ClientScreen::InGame).and_then(resource_exists::<FollowVehicle>)),
     );
     app.add_systems(
         Update,
         follow_rendered_vehicle
             .after(crate::bevy_app::UpdateSet::RenderRefresh)
             .after(follow_vehicle)
-            .run_if(in_state(ClientScreen::InGame)),
+            .run_if(in_state(ClientScreen::InGame).and_then(resource_exists::<FollowVehicle>)),
     );
     if let Some(path) = std::env::var_os("OPENTTDRS_FOLLOW_TRACE_OUT") {
         let result = std::fs::File::create(path).and_then(|file| {
@@ -49,10 +52,42 @@ pub(super) fn install(app: &mut App) {
         match result {
             Ok(output) => {
                 app.insert_resource(FollowTrace { output, frame: 0 })
-                    .add_systems(Last, trace_follow.run_if(in_state(ClientScreen::InGame)));
+                    .add_systems(
+                        Last,
+                        trace_follow.run_if(
+                            in_state(ClientScreen::InGame)
+                                .and_then(resource_exists::<FollowVehicle>),
+                        ),
+                    );
             }
             Err(error) => warn!("No se puede escribir la traza de seguimiento: {error}"),
         }
+    }
+}
+
+fn release_on_manual_control(
+    mut commands: Commands,
+    gesture: Res<RightPointerGesture>,
+    focus: Res<CameraFocusRequest>,
+    keys: Res<ButtonInput<KeyCode>>,
+    capture: KeyboardCapture,
+    sim: Res<SimWorld>,
+    selected: Res<FollowVehicle>,
+) {
+    let arrows = [
+        KeyCode::ArrowRight,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+    ];
+    // HandleViewportScroll de 16.0 suelta el tren al tomar el mapa con
+    // el botón derecho, antes de que se produzca el primer desplazamiento.
+    if gesture.controlling_map()
+        || focus.target.is_some()
+        || (!capture.active() && keys.any_pressed(arrows))
+        || !sim.state.vehicles.iter().any(|v| v.id == selected.0)
+    {
+        commands.remove_resource::<FollowVehicle>();
     }
 }
 
@@ -156,7 +191,7 @@ fn follow_vehicle(
     let Ok(mut camera) = cameras.single_mut() else {
         return;
     };
-    let pose = vehicle_pose_for_construction(vehicle, clock.tick_alpha, sim.state.construction);
+    let pose = vehicle_pose_for_construction(vehicle, clock.tick_alpha, &sim.state);
     let position = vehicle_sprite_pos_at_with_catalog(
         vehicle,
         &sim.state.map,
@@ -262,7 +297,7 @@ mod tests {
                 app.update();
                 let sim = app.world().resource::<SimWorld>();
                 let vehicle = &sim.state.vehicles[0];
-                let pose = vehicle_pose_for_construction(vehicle, 0.5, sim.state.construction);
+                let pose = vehicle_pose_for_construction(vehicle, 0.5, &sim.state);
                 let expected = vehicle_sprite_pos_at_with_catalog(
                     vehicle,
                     &sim.state.map,

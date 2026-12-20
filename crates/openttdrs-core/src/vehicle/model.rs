@@ -278,7 +278,11 @@ pub struct Vehicle {
     /// Tren: píxeles consumidos en la tesela actual (0..15) hacia el cruce.
     #[serde(default)]
     pub rail_pixel: u8,
-    /// Estado persistido de `Train::track` (índice de `Track`, no `TrackBits`).
+    /// Teselas recorridas desde la entrada de un puente o túnel. Para PBS
+    /// la unidad permanece en esa boca hasta alcanzar el otro extremo.
+    #[serde(default)]
+    pub train_span_offset: u16,
+    /// Máscara nativa de `Train::track` (incluidos los bits de puente y depósito).
     #[serde(default)]
     pub train_track: u8,
     /// Animación de choque nativa (`Train::crash_anim_pos`).
@@ -500,6 +504,9 @@ pub struct Vehicle {
     /// `CheckNextTrainTile` sólo extiende PBS en ese borde o por backoff.
     #[serde(skip, default)]
     pub(crate) train_tile_entered_this_tick: bool,
+    /// El controlador avanzó al menos un píxel físico en alguna de las dos pasadas.
+    #[serde(skip, default)]
+    pub(crate) train_moved_this_tick: bool,
     /// Ignorar señal roja en el próximo paso de simulación (trenes).
     #[serde(default)]
     pub force_proceed: bool,
@@ -858,6 +865,7 @@ impl Vehicle {
             crashed_ctr: 0,
             rail_pixel: 0,
             train_track: 0,
+            train_span_offset: 0,
             train_crash_anim_pos: 0,
             train_flags: 0,
             train_gv_flags: 0,
@@ -932,6 +940,7 @@ impl Vehicle {
             train_station_departure_hold: false,
             train_station_arrival_target: None,
             train_tile_entered_this_tick: false,
+            train_moved_this_tick: false,
             force_proceed: false,
             wait_counter: 0,
             depot_leave_cleared: true,

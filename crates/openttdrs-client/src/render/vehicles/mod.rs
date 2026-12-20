@@ -851,6 +851,23 @@ mod tests {
     }
 
     #[test]
+    fn vehicle_indices_follow_replacement_without_rebuilding_for_motion() {
+        let mut sim = SimWorld::default();
+        sim.state.vehicles = vec![sample_vehicle(7), sample_vehicle(3)];
+        let mut idx = VehicleIndex::default();
+        idx.rebuild_state(&mut sim.state);
+        let n = sim.state.runtime.fleet_index.rebuilds();
+        sim.state.vehicles[0].pos.x += 1;
+        idx.rebuild_state(&mut sim.state);
+        assert_eq!(idx.core.rebuilds(), 1);
+        assert_eq!(sim.state.runtime.fleet_index.rebuilds(), n);
+        sim.state.vehicles.swap(0, 1);
+        idx.rebuild_state(&mut sim.state);
+        assert_eq!(idx.core.slot(3), Some(0));
+        assert_eq!(sim.state.runtime.fleet_index.slot(3), Some(0));
+    }
+
+    #[test]
     fn vehicle_index_and_sprite_helpers_work() {
         let mut idx = VehicleIndex::default();
         let v = sample_vehicle(7);
@@ -1052,20 +1069,22 @@ mod tests {
         .expect("puente ferroviario");
         let mut train = Vehicle::new(1, VehicleKind::Train, west, east);
         train.path = VecDeque::from([east]);
+        train.direction = openttdrs_core::DIR_SW;
         train.rail_pixel = 8;
-        let pose = openttdrs_core::VehiclePose::from_vehicle(&train);
-        let (anchor, _, _, _) = vehicle_draw_anchor_from_pose(&train, &state.map, pose);
-        let start = crate::iso::road_vehicle_tile_anchor(west.x, west.y, 8.0, 8.0, 0.0);
-        let end = crate::iso::road_vehicle_tile_anchor(east.x, east.y, 8.0, 8.0, 0.0);
-        assert!(anchor.distance(start) > 1.0, "debe salir de la rampa oeste");
-        assert!(
-            anchor.distance(end) > 1.0,
-            "aún no debe llegar a la rampa este"
-        );
-        assert!(
-            (anchor - start.lerp(end, 0.5)).length() < 2.0,
-            "el ancla debe interpolar sobre el vano: {anchor:?}"
-        );
+        let height =
+            openttdrs_core::bridge_height_for_ramp(&state.map, west).expect("altura de la rampa");
+        for offset in 0..7_u16 {
+            train.train_span_offset = offset;
+            let pose = openttdrs_core::VehiclePose::from_vehicle(&train);
+            let (anchor, z, x, y) = vehicle_draw_anchor_from_pose(&train, &state.map, pose);
+            assert_eq!((x, y), (west.x + i32::from(offset), west.y));
+            assert_eq!(train.pos, west);
+            if offset > 0 {
+                let expected = crate::iso::road_vehicle_tile_anchor(x, y, 8., 8., 0.);
+                assert_eq!(anchor, expected);
+                assert_eq!(z, height);
+            }
+        }
     }
 
     #[test]
@@ -2534,8 +2553,15 @@ mod tests {
         );
 
         let handles = default_handles();
-        let selected =
-            assets::TruckHandles::for_vehicle_with_catalog(&handles, &v, pose, None, None, &[]);
+        let selected = assets::TruckHandles::for_vehicle_with_catalog(
+            &handles,
+            &v,
+            pose,
+            None,
+            None,
+            &[],
+            &Map::new_flat(4, 4, 0),
+        );
         assert_eq!(selected, handles.bus[render_dir]);
     }
 

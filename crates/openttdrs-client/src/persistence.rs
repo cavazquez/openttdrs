@@ -1,6 +1,7 @@
 //! Hotkeys de guardado/carga del estado de simulación.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
 
 use bevy::prelude::*;
 use openttdrs_core::prelude::*;
@@ -64,15 +65,81 @@ pub(crate) fn load_state_from_path(path: &Path) -> Result<GameState, String> {
 #[derive(Resource)]
 pub(crate) struct PauseAfterLoad;
 
+/// Un solo escritor por cliente. El guardado atómico no debe competir con
+/// otra escritura, una carga o el borrado del mismo archivo.
+#[derive(Resource, Default)]
+pub(crate) struct PendingSave(Option<(PathBuf, JoinHandle<Result<(), String>>)>);
+
+impl PendingSave {
+    fn finish(&mut self) -> Option<(PathBuf, Result<(), String>)> {
+        let (path, job) = self.0.take()?;
+        let result = job
+            .join()
+            .unwrap_or_else(|_| Err("SAV worker panicked".to_owned()));
+        Some((path, result))
+    }
+}
+
+impl Drop for PendingSave {
+    fn drop(&mut self) {
+        if let Some((path, Err(error))) = self.finish() {
+            error!("Error al cerrar el guardado de {}: {error}", path.display());
+        }
+    }
+}
+
+pub(crate) fn save_idle(pending: Option<Res<PendingSave>>) -> bool {
+    pending.is_none_or(|save| save.0.is_none())
+}
+
+fn report_save(
+    path: &Path,
+    result: Result<(), String>,
+    feedback: &mut HudBuildFeedback,
+    locale: Locale,
+    time: &Time,
+) {
+    push_hud_feedback(
+        feedback,
+        persistence_feedback_text(
+            locale,
+            PersistenceAction::Save,
+            path,
+            result.as_ref().err().map(String::as_str),
+        ),
+        time.elapsed_secs(),
+        result.is_err(),
+    );
+    match result {
+        Ok(()) => info!("Guardado en {}", path.display()),
+        Err(error) => error!("No se pudo guardar en {}: {error}", path.display()),
+    }
+}
+
+fn poll_save(
+    mut pending: ResMut<PendingSave>,
+    mut feedback: ResMut<HudBuildFeedback>,
+    prefs: Res<ClientPreferences>,
+    time: Res<Time>,
+) {
+    if pending.0.as_ref().is_some_and(|(_, job)| job.is_finished())
+        && let Some((path, result)) = pending.finish()
+    {
+        report_save(&path, result, &mut feedback, prefs.locale(), &time);
+    }
+}
+
 impl Plugin for PersistencePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            handle_sim_save_hotkeys
-                .in_set(UpdateSet::Persistence)
-                .run_if(in_state(ClientScreen::InGame)),
-        )
-        .add_systems(Update, pause_after_load.in_set(UpdateSet::Persistence));
+        app.init_resource::<PendingSave>()
+            .add_systems(Update, poll_save.before(handle_sim_save_hotkeys))
+            .add_systems(
+                Update,
+                handle_sim_save_hotkeys
+                    .in_set(UpdateSet::Persistence)
+                    .run_if(in_state(ClientScreen::InGame)),
+            )
+            .add_systems(Update, pause_after_load.in_set(UpdateSet::Persistence));
     }
 }
 
@@ -201,9 +268,10 @@ pub(crate) fn handle_sim_save_hotkeys(
     mut feedback: ResMut<HudBuildFeedback>,
     time: Res<Time>,
     save_window: Option<Res<SaveWindowState>>,
+    pending: Option<ResMut<PendingSave>>,
 ) {
     // Con la ventana de partidas abierta el teclado edita el nombre del archivo.
-    if save_window.is_some_and(|w| w.open) {
+    if save_window.is_some_and(|w| w.open) || pending.as_deref().is_some_and(|p| p.0.is_some()) {
         return;
     }
     let save_path = hud.json_save_path.clone();
@@ -215,31 +283,41 @@ pub(crate) fn handle_sim_save_hotkeys(
 
     if save_shortcut {
         let path = Path::new(&save_path);
-        match save_state_to_path(&sim.state, path) {
-            Ok(()) => {
-                push_hud_feedback(
-                    &mut feedback,
-                    persistence_feedback_text(prefs.locale(), PersistenceAction::Save, path, None),
-                    time.elapsed_secs(),
-                    false,
+        if active_save_format(path) == ActiveSaveFormat::Sav
+            && let Some(mut pending) = pending
+        {
+            let snapshot = sim.state.clone();
+            if std::env::var_os("OPENTTDRS_CLOCK_HZ").is_some() {
+                eprintln!(
+                    "SAVE,{},{},{}",
+                    snapshot.tick.get(),
+                    snapshot.vehicles.len(),
+                    snapshot.stations.len()
                 );
-                info!("Guardado en {save_path}");
             }
-            Err(error) => {
-                push_hud_feedback(
+            let destination = path.to_path_buf();
+            match std::thread::Builder::new()
+                .name("save-snapshot".into())
+                .spawn(move || save_state_to_path(&snapshot, &destination))
+            {
+                Ok(worker) => pending.0 = Some((path.to_path_buf(), worker)),
+                Err(error) => report_save(
+                    path,
+                    Err(error.to_string()),
                     &mut feedback,
-                    persistence_feedback_text(
-                        prefs.locale(),
-                        PersistenceAction::Save,
-                        path,
-                        Some(&error),
-                    ),
-                    time.elapsed_secs(),
-                    true,
-                );
-                error!("No se pudo guardar en {save_path}: {error}");
+                    prefs.locale(),
+                    &time,
+                ),
             }
+            return;
         }
+        report_save(
+            path,
+            save_state_to_path(&sim.state, path),
+            &mut feedback,
+            prefs.locale(),
+            &time,
+        );
     }
     if load_shortcut {
         let path = Path::new(&save_path);
@@ -450,6 +528,27 @@ mod tests {
                 .is_some_and(|message| message.starts_with("No se pudo cargar broken.sav: "))
         );
         assert!(feedback.pending_soft_ping);
+    }
+
+    #[test]
+    fn background_sav_uses_keydown_state_and_joins_on_exit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("snapshot.sav");
+        let mut world = shortcut_world(&path);
+        world.init_resource::<super::PendingSave>();
+        world.resource_mut::<SimWorld>().state.economy.money = 123_456;
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::F5);
+        world.insert_resource(keys);
+        world.run_system_once(handle_sim_save_hotkeys).unwrap();
+        assert!(world.resource::<super::PendingSave>().0.is_some());
+        world.resource_mut::<SimWorld>().state.economy.money = 2;
+        world.run_system_once(handle_sim_save_hotkeys).unwrap();
+        drop(world);
+        assert_eq!(
+            super::load_state_from_path(&path).unwrap().economy.money,
+            123_456
+        );
     }
 
     #[test]

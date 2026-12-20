@@ -6,7 +6,7 @@
 use crate::map::{Map, TileKind};
 use crate::vehicle::{Vehicle, VehicleKind, reverse_direction};
 
-use super::pose::{consist_unit_poses, consist_unit_poses_indexed};
+use super::pose::{consist_unit_poses, unit_poses_with_map};
 use super::topology::consist_unit_ids;
 
 /// Persiste las poses unidad a unidad tras avanzar la cabeza.
@@ -29,6 +29,16 @@ pub fn propagate_consist_unit_poses_with_map(
     let Some(head) = vehicles.iter().find(|v| v.id == head_id) else {
         return;
     };
+    // En un SAV de entrada parcial la cabeza ya está dentro, sin una
+    // coordenada de vía que sirva para reconstruir la cola. Hasta que el
+    // controlador complete la entrada, respetar las posiciones de VEHS.
+    if head.train_track == 1 << 7
+        && !head.depot_leave_cleared
+        && map.is_some_and(|m| m.get_kind(head.pos) == Some(TileKind::RailDepot))
+        && !head.rail_tile_history.is_empty()
+    {
+        return;
+    }
     let head_pos = head.pos;
     let head_dir = head.direction;
     let head_history_empty = head.rail_tile_history.is_empty();
@@ -55,7 +65,15 @@ pub fn propagate_consist_unit_poses_with_map(
         return;
     }
 
-    let poses = consist_unit_poses(vehicles, head_id);
+    let poses = if map.is_some() && !head.train_driving_backwards() {
+        let slots: Vec<_> = ids
+            .iter()
+            .filter_map(|id| vehicles.iter().position(|v| v.id == *id))
+            .collect();
+        unit_poses_with_map(vehicles, &slots, map)
+    } else {
+        consist_unit_poses(vehicles, head_id)
+    };
     for (index, id) in ids.into_iter().enumerate().skip(1) {
         let Some(pose) = poses.get(index).copied() else {
             continue;
@@ -74,6 +92,7 @@ pub fn propagate_consist_unit_poses_with_map(
             }
             unit.pos = pose.tile;
             unit.rail_pixel = pose.rail_pixel;
+            unit.train_span_offset = pose.span_offset;
             unit.direction = pose.direction;
             unit.curve_prev_direction = pose.curve_prev_direction;
             unit.running = running;
@@ -103,6 +122,16 @@ pub fn propagate_consist_unit_poses_with_map_indexed(
     let Some(head) = vehicles.get(head_slot) else {
         return;
     };
+    // En un SAV de entrada parcial la cabeza ya está dentro, sin una
+    // coordenada de vía que sirva para reconstruir la cola. Hasta que el
+    // controlador complete la entrada, respetar las posiciones de VEHS.
+    if head.train_track == 1 << 7
+        && !head.depot_leave_cleared
+        && map.is_some_and(|m| m.get_kind(head.pos) == Some(TileKind::RailDepot))
+        && !head.rail_tile_history.is_empty()
+    {
+        return;
+    }
     let head_pos = head.pos;
     let head_dir = head.direction;
     let head_history_empty = head.rail_tile_history.is_empty();
@@ -123,7 +152,7 @@ pub fn propagate_consist_unit_poses_with_map_indexed(
         return;
     }
 
-    let poses = consist_unit_poses_indexed(vehicles, &slots);
+    let poses = unit_poses_with_map(vehicles, &slots, map);
     for (index, &slot) in slots.iter().enumerate().skip(1) {
         let Some(pose) = poses.get(index).copied() else {
             continue;
@@ -142,6 +171,7 @@ pub fn propagate_consist_unit_poses_with_map_indexed(
         }
         unit.pos = pose.tile;
         unit.rail_pixel = pose.rail_pixel;
+        unit.train_span_offset = pose.span_offset;
         unit.direction = pose.direction;
         unit.curve_prev_direction = pose.curve_prev_direction;
         unit.running = running;
@@ -193,6 +223,8 @@ fn reverse_poses(vehicles: &mut [Vehicle], slots: &[usize]) {
             unit.rail_pixel,
             unit.direction,
             unit.curve_prev_direction,
+            unit.train_span_offset,
+            unit.train_track,
             unit.z_pos,
         )
     };
@@ -203,9 +235,11 @@ fn reverse_poses(vehicles: &mut [Vehicle], slots: &[usize]) {
     {
         let front = read_pose(&vehicles[a]);
         let rear = read_pose(&vehicles[b]);
-        for (slot, (pos, pixel, enter, exit, z)) in [(a, rear), (b, front)] {
+        for (slot, (pos, pixel, enter, exit, offset, track, z)) in [(a, rear), (b, front)] {
             let unit = &mut vehicles[slot];
             unit.pos = pos;
+            unit.train_span_offset = offset;
+            unit.train_track = track;
             unit.z_pos = z;
             unit.direction = reverse_direction(exit);
             unit.curve_prev_direction = reverse_direction(enter);

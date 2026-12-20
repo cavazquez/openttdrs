@@ -58,9 +58,7 @@ const AIR_ROTOR: u8 = 6;
 /// `VehState::Stopped` (bit 1).
 const VEHSTATUS_STOPPED: u8 = 1 << 1;
 
-/// `TRACK_BIT_X` / `TRACK_BIT_Y`.
 const TRACK_BIT_X: u8 = 0x01;
-const TRACK_BIT_Y: u8 = 0x02;
 
 /// Kirby Paul Tank (primer motor rail vanilla).
 const DEFAULT_OPENTTD_TRAIN_ENGINE: u16 = 0;
@@ -203,29 +201,49 @@ fn encode_goto_order(order: &VehicleOrder, state: &GameState, _map_w: u32) -> Op
     .map(|b| b.to_vec())
 }
 
-/// `TrackBits` desde el mapa, o `TRACK_BIT_X` si no hay vía legible.
-fn track_bits_for(state: &GameState, pos: TileCoord) -> u8 {
-    let Some(tile) = state.map.get(pos) else {
-        return TRACK_BIT_X;
+/// VEHS guarda la pieza, el rumbo físico y ambos píxeles en la misma pose.
+/// El valor de track es una máscara, no el índice de la pieza en la tabla.
+#[allow(clippy::cast_possible_truncation)]
+fn train_position_for_wire(state: &GameState, v: &Vehicle) -> (u8, u8, i32, i32) {
+    use crate::train_movement::{train_render_dir_on_track, train_subtile_on_track};
+    let pose = crate::VehiclePose::from_vehicle(v);
+    let (entry, piece) = crate::road_movement::train_route_on_tile(&state.map, v, pose);
+    let piece = piece.or_else(|| {
+        let bits = crate::map::rail_traversal_bits(&state.map, v.pos);
+        bits.is_power_of_two().then_some(bits)
+    });
+    if let Some(piece) = piece
+        && let Some(dir) = train_render_dir_on_track(entry, piece, 0.0)
+        && let Some((x, y)) = train_subtile_on_track(
+            entry,
+            piece,
+            f32::from(v.rail_pixel.min(15)) * (255.0 / 16.0),
+        )
+    {
+        let tile = pose.physical_tile(dir);
+        let track = if v.train_span_offset > 0 {
+            1 << 6
+        } else {
+            piece
+        };
+        return (
+            track,
+            dir,
+            tile.x * TILE_SIZE + x.round() as i32,
+            tile.y * TILE_SIZE + y.round() as i32,
+        );
+    }
+    // Depósito, túnel o una partida antigua sin una pieza legible.
+    let (x, y) = wire_position(v);
+    let track = if state.map.get_kind(v.pos) == Some(TileKind::RailDepot) && !v.depot_leave_cleared
+    {
+        1 << 7
+    } else if v.train_track != 0 {
+        v.train_track
+    } else {
+        TRACK_BIT_X
     };
-    if !matches!(tile.kind, TileKind::Rail | TileKind::Station) {
-        return TRACK_BIT_X;
-    }
-    let bits = tile.m5 & 0x3F;
-    if bits == 0 { TRACK_BIT_X } else { bits }
-}
-
-/// Dirección diagonal coherente con el eje de vía.
-fn train_direction(track: u8, dir: u8) -> u8 {
-    let on_x = track & TRACK_BIT_X != 0;
-    let on_y = track & TRACK_BIT_Y != 0;
-    if on_x && matches!(dir, DIR_NE | DIR_SW) {
-        return dir;
-    }
-    if on_y && matches!(dir, DIR_NW | DIR_SE) {
-        return dir;
-    }
-    if on_y && !on_x { DIR_SE } else { DIR_NE }
+    (track, diag_direction(v), x, y)
 }
 
 /// `OpenTTD` exige roadtype válido en la tesela del ROAD vehicle (`AfterLoad`).
@@ -233,7 +251,11 @@ fn road_tile_ok(state: &GameState, pos: TileCoord) -> bool {
     let Some(tile) = state.map.get(pos) else {
         return false;
     };
-    matches!(tile.kind, TileKind::Road | TileKind::RoadDepot)
+    matches!(
+        tile.kind,
+        TileKind::Road | TileKind::RoadDepot | TileKind::RoadTunnel | TileKind::RoadBridge
+    ) || (tile.kind == TileKind::Station
+        && matches!(crate::station::station_type_from_m6(tile.m6), 2 | 3 | 8))
 }
 
 fn water_tile_ok(state: &GameState, pos: TileCoord) -> bool {
@@ -241,6 +263,8 @@ fn water_tile_ok(state: &GameState, pos: TileCoord) -> bool {
         return false;
     };
     matches!(tile.kind, TileKind::Water | TileKind::ShipDepot)
+        || crate::ship_movement::is_water_network_tile_at(&state.map, pos)
+        || (tile.is_tunnel_bridge_tile() && (tile.m5 >> 2) & 3 == 2)
 }
 
 /// `EngineID` vanilla `OpenTTD` desde el catálogo Rust (inverso de `vanilla_train_engine_id`).
@@ -511,23 +535,7 @@ fn road_wire_for(v: &Vehicle) -> RoadWire {
     }
 }
 
-fn train_wire_for(state: &GameState, v: &Vehicle) -> TrainWire {
-    let track = if v.train_track != 0 {
-        v.train_track
-    } else {
-        // `track_bits_for` devuelve la máscara del tile; SlVehicleTrain.track
-        // guarda el índice de Track. Elegir el primer bit evita escribir la
-        // máscara (que OpenTTD interpretaría como otra vía).
-        let bits = track_bits_for(state, v.pos);
-        match bits.trailing_zeros() {
-            1 => 1,
-            2 => 2,
-            3 => 3,
-            4 => 4,
-            5 => 5,
-            _ => 0,
-        }
-    };
+fn train_wire_for(v: &Vehicle, track: u8) -> TrainWire {
     TrainWire {
         crash_anim_pos: v.train_crash_anim_pos,
         force_proceed: u8::from(v.force_proceed),
@@ -1151,12 +1159,7 @@ pub(crate) fn ordl_and_vehs_records_with_cargo(
         } else {
             push_orders(v, state, map_w, &mut ordl)?
         };
-        let direction = if is_train {
-            let track = track_bits_for(state, v.pos);
-            train_direction(track, v.direction)
-        } else {
-            diag_direction(v)
-        };
+        let direction = diag_direction(v);
 
         if is_air {
             let is_helicopter = aircraft_is_helicopter_for(state, v);
@@ -1389,7 +1392,8 @@ pub(crate) fn ordl_and_vehs_records_with_cargo(
         write_gamma(sparse_idx, &mut rec)?;
 
         if is_train {
-            let train_runtime = train_wire_for(state, v);
+            let (track, direction, x_pos, y_pos) = train_position_for_wire(state, v);
+            let train_runtime = train_wire_for(v, track);
             let engine_type = openttd_train_engine_type(v);
             let subtype = train_subtype_for(v);
             let next_ref = v
@@ -1401,23 +1405,27 @@ pub(crate) fn ordl_and_vehs_records_with_cargo(
             push_typed_vehicle(
                 &mut rec,
                 VEH_TRAIN,
-                &common_wire_for(
-                    v,
-                    state.tick.get(),
-                    tile_idx,
-                    dest_tile_idx,
-                    direction,
-                    engine_type,
-                    cargo_capacity_for_wire(state, v),
-                    order_list_ref,
-                    subtype,
-                    next_ref,
-                    next_shared_ref,
-                    last_station_id_for_vehicle(state, v),
-                    last_loading_station_id_for_vehicle(state, v),
-                    current_order_runtime_for(v, state, map_w),
-                    cargo_packet_refs_for(cargo_export, v),
-                ),
+                &CommonWire {
+                    x_pos,
+                    y_pos,
+                    ..common_wire_for(
+                        v,
+                        state.tick.get(),
+                        tile_idx,
+                        dest_tile_idx,
+                        direction,
+                        engine_type,
+                        cargo_capacity_for_wire(state, v),
+                        order_list_ref,
+                        subtype,
+                        next_ref,
+                        next_shared_ref,
+                        last_station_id_for_vehicle(state, v),
+                        last_loading_station_id_for_vehicle(state, v),
+                        current_order_runtime_for(v, state, map_w),
+                        cargo_packet_refs_for(cargo_export, v),
+                    )
+                },
                 Some(train_runtime),
                 None,
                 None,
@@ -1790,6 +1798,32 @@ mod tests {
         state.vehicles = vec![train, bus];
         let (_, vehs) = ordl_and_vehs_records(&state, 64).unwrap();
         assert_eq!(vehs.len(), 2, "tren + bus");
+    }
+
+    #[test]
+    fn moving_fleet_survives_stops_bridges_tunnels_and_buoys() {
+        let mut state = GameState::new(64, 64);
+        for (id, (kind, station_type, vehicle_kind)) in [
+            (TileKind::RoadBridge, 0, VehicleKind::Bus),
+            (TileKind::RoadTunnel, 0, VehicleKind::Truck),
+            (TileKind::Station, 3, VehicleKind::Bus),
+            (TileKind::Station, 2, VehicleKind::Truck),
+            (TileKind::Station, 6, VehicleKind::Ship),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let pos = TileCoord::new(4 + i32::try_from(id).unwrap(), 5);
+            let mut tile = state.map.get(pos).unwrap();
+            tile.kind = kind;
+            tile.m6 = station_type << 3;
+            state.map.set_tile(pos, tile).unwrap();
+            state
+                .vehicles
+                .push(Vehicle::new(id as u32, vehicle_kind, pos, pos));
+        }
+        let (_, vehs) = ordl_and_vehs_records(&state, 64).unwrap();
+        assert_eq!(vehs.len(), state.vehicles.len());
     }
 
     #[test]
@@ -2466,6 +2500,56 @@ mod tests {
     }
 
     #[test]
+    fn vehs_preserves_the_last_wagon_turn_across_reload() {
+        let mut state = GameState::new(64, 64);
+        let front = TileCoord::new(21, 20);
+        let rear = TileCoord::new(20, 20);
+        let previous = TileCoord::new(20, 19);
+        for (pos, bits) in [(front, 1), (rear, 0x15), (previous, 2)] {
+            state.map.set_kind(pos, TileKind::Rail).unwrap();
+            state.map.set_mapt_m5(pos, 0x10, bits).unwrap();
+        }
+        let mut head = Vehicle::new(0, VehicleKind::Train, front, front);
+        head.direction = DIR_SW;
+        head.rail_pixel = 3;
+        head.cur_speed = 80;
+        head.next_unit = Some(1);
+        head.rail_tile_history.extend([rear, previous]);
+        let mut tail = Vehicle::new(1, VehicleKind::Train, rear, rear);
+        tail.prev_unit = Some(0);
+        tail.engine_id = Some(crate::ENGINE_WAGON_COAL);
+        tail.direction = DIR_SE;
+        tail.curve_prev_direction = DIR_SW;
+        tail.rail_pixel = 3;
+        // Una pieza guardada en una tesela anterior ya no determina el giro.
+        tail.train_track = 1;
+        state.vehicles = vec![head, tail];
+        let bytes = crate::sav::save_to_bytes(&state).unwrap();
+        let sav = crate::sav::load(&bytes).unwrap();
+        let wagon = &sav.vehicles[1];
+        assert_eq!((wagon.direction, wagon.train_track), (crate::DIR_S, 0x10));
+        assert_eq!((wagon.x_pos, wagon.y_pos), (20 * 16 + 11, 20 * 16 + 3));
+        let loaded = GameState::from_sav_game(sav);
+        let h = &loaded.vehicles[0];
+        assert_eq!(h.rail_tile_history.get(1), Some(&previous));
+        let poses = crate::train_consist::consist_render_poses_with_map(
+            &loaded.vehicles,
+            &[0, 1],
+            crate::VehiclePose::from_vehicle(h),
+            Some(&loaded.map),
+        );
+        assert_eq!(poses[1].pos, rear);
+        assert_eq!(
+            crate::vehicle_sprite_direction_at_with_map(
+                &loaded.vehicles[1],
+                poses[1],
+                Some(&loaded.map)
+            ),
+            crate::DIR_S
+        );
+    }
+
+    #[test]
     fn vehs_record_includes_direction_and_engine() {
         use crate::sav::chunks::{find_chunk, parse_chunks};
         use crate::sav::table::{SlValue, parse_table_chunk, record_get};
@@ -2523,7 +2607,7 @@ mod tests {
         );
         assert_eq!(
             record_get(train, "track").and_then(SlValue::as_u64),
-            Some(u64::from(crate::ship_movement::TRACK_X))
+            Some(u64::from(TRACK_BIT_X))
         );
     }
 

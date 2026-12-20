@@ -206,6 +206,81 @@ for prueba in autorail platform; do
 done
 ```
 
+## Estado de Kale durante los gestos
+
+La partida original tiene 3.293 vehículos, 151 cabeceras de tren, 245
+estaciones y 1.750 vehículos con órdenes. Para verificar el estado al
+guardar, construir `sav_profile` en release y ejecutar
+
+```sh
+OPENTTDRS_PROFILE_ROUNDTRIP=1 target/release/sav_profile save/Kale_TitleGame.sav --ticks 420 --newgrf
+```
+
+El SAV de origen usa SLV 352 y referencias a las órdenes externas. El
+exportador debe reconstruir las listas modernas junto con los índices de
+cada vehículo. Conservar los bytes antiguos bajo la versión nueva perdía
+las órdenes. También debe conservar huecos entre identificadores de
+estación, destinos de depósito dinámicos y la identidad de cada unidad.
+La relectura tras 420 pasos conservó los recuentos y las secuencias de
+destinos y tipos de orden. Esta comprobación usa el lector del port.
+
+En el tren 138, el mineral de una orden de carga completa volvía al
+andén de origen. Se recupera la fase de carga y se conserva el mineral a
+bordo. La recogida directa de un camión en la mina sigue teniendo origen
+industrial. Al reconstruir la formación se utiliza el historial de las
+unidades, incluida la última recta antes de la curva. El tren pasa de
+(51, 6) a (86, 6) en 1.200 pasos. En ese intervalo, con y sin aplicar
+los catálogos locales, se conservaron los 3.293 vehículos. Se probaron
+también el cambio de vía con ruta incompleta, dos curvas paralelas junto
+a una señal y la entrada a depósito guardada a mitad de la maniobra.
+
+Quedan límites del modelo. Cuando la cabeza ya está dentro del depósito
+al abrir el SAV, la formación termina de entrar en una actualización.
+Este control comprueba la continuidad de los vehículos y de sus órdenes.
+No acredita la coincidencia de cada posición, velocidad ni tiempo de
+servicio con el original.
+
+## Lista y guardado en marcha
+
+Las dos pruebas usan la partida completa, 640 × 480, zoom normal y 30 Hz
+con Xvfb y renderizado por software. Las series incluyen los hashes de los
+ejecutables y el SAV. Las medidas corresponden a este equipo y a estos
+gestos. La [orientación de los vagones](vagones-kale-16.md) se comprueba
+aparte contra los datos originales.
+
+| Tiempo hasta ver filas pulsables (#644) | Primera vez | Mediana de reaperturas | p95 de reaperturas | Mediana total | p95 total | Máximo |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenTTD 16.0 | 132,33 ms | 118,80 ms | 135,52 ms | 120,45 ms | 135,15 ms | 135,52 ms |
+| Port | 116,29 ms | 72,50 ms | 140,83 ms | 77,06 ms | 119,16 ms | 140,83 ms |
+
+En las [20 aperturas por motor](traces/kale-list-16.json.xz) se cotejaron
+las dos primeras filas y se pulsó la primera. En la compañía 0 se listaron
+151 trenes por número, sin agrupar. Se abrió el tren 1, vehículo 29, una
+vez por intento. No se perdieron clics. La espera termina cuando las filas
+son visibles, antes de pulsarlas. El port conserva el clic breve aunque la
+pulsación y la suelta lleguen durante el mismo cuadro.
+
+| Mayor intervalo entre movimientos (#647) | Control | Con guardado | Pausa adicional |
+| --- | ---: | ---: | ---: |
+| OpenTTD 16.0 | 35,11 ms | 63,31 ms | 28,20 ms |
+| Port | 79,10 ms | 90,82 ms | 11,72 ms |
+
+En las [tres pasadas por condición y motor](traces/kale-save-16.json.xz)
+se mantuvo el arrastre a 120 px/s. Los dos motores estuvieron por debajo de
+100 ms. El intervalo absoluto en el port fue mayor también en el control.
+El margen de 33,33 ms se aplica al incremento al guardar. Cada F5 escribió
+un archivo nuevo en una carpeta temporal. El lector del port volvió a abrir
+los seis archivos y el SAV de partida quedó intacto. El parche de OpenTTD
+asigna F5 al guardado normal en segundo plano sólo durante la prueba.
+
+Para reproducir se usan los parches de la prueba de andenes y, después,
+`save.patch`. Compilar los dos programas y `sav_profile` en release y ejecutar
+
+```sh
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_train_list_16.py --native /ruta/a/openttd --client target/release/openttdrs-client --out /tmp/lista.json
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_kale_drag.py --action save --reader target/release/sav_profile --native /ruta/a/openttd --client target/release/openttdrs-client --out /tmp/guardado.json
+```
+
 ## Cómo preparar una comparación
 
 1. Usar la misma computadora, resolución, escala de interfaz, tema gráfico,

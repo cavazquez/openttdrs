@@ -507,7 +507,7 @@ fn merge_consist_footprint(
     vehicles: &[Vehicle],
     fleet: &crate::fleet_index::FleetIndex,
     head_id: u32,
-    mut reserved: Vec<ReservedRailStep>,
+    reserved: Vec<ReservedRailStep>,
 ) -> Vec<ReservedRailStep> {
     // Una lista vacía significa que el segmento actual no requiere PBS
     // (por ejemplo, un tren importado sin ruta o una red de block signals con
@@ -518,9 +518,19 @@ fn merge_consist_footprint(
         return reserved;
     }
     let occupied = crate::train_consist::consist_occupied_tiles_indexed(vehicles, fleet, head_id);
-    let existing: HashSet<TileCoord> = reserved.iter().map(|s| s.tile).collect();
+    merge_occupied_tiles(map, occupied, reserved)
+}
+
+fn merge_occupied_tiles(
+    map: &Map,
+    occupied: Vec<TileCoord>,
+    mut reserved: Vec<ReservedRailStep>,
+) -> Vec<ReservedRailStep> {
+    if reserved.is_empty() {
+        return reserved;
+    }
     for tile in occupied {
-        if existing.contains(&tile) {
+        if reserved.iter().any(|step| step.tile == tile) {
             continue;
         }
         // El depósito puede albergar varios consists; no es pista PBS reservable.
@@ -664,7 +674,29 @@ pub(crate) fn update_train_reservations_incremental_with_wormholes_and_accelerat
 ) -> usize {
     let mut fleet = crate::fleet_index::FleetIndex::default();
     fleet.rebuild(vehicles);
-    let occupancy = TrainOccupancyIndex::from_vehicles(map, vehicles, &fleet);
+    update_reservations_indexed(
+        map,
+        vehicles,
+        settings,
+        wormholes,
+        train_accel,
+        allow_stuck_wait_retry,
+        &fleet,
+    )
+}
+
+/// Las dos fases del tick comparten enlaces de flota, pero leen coordenadas
+/// actuales. Sólo una reserva vencida necesita el índice de ocupación.
+pub(crate) fn update_reservations_indexed(
+    map: &Map,
+    vehicles: &mut [Vehicle],
+    settings: crate::pathfinding_settings::PathfindingSettings,
+    wormholes: Option<&crate::pathfinder::TunnelWormholes>,
+    train_accel: TrainAccelerationModel,
+    allow_stuck_wait_retry: bool,
+    fleet: &crate::fleet_index::FleetIndex,
+) -> usize {
+    let mut occupancy = None;
     let mut global = HashSet::new();
     for i in 0..vehicles.len() {
         if vehicles[i].kind != VehicleKind::Train || !vehicles[i].is_consist_head() {
@@ -693,7 +725,7 @@ pub(crate) fn update_train_reservations_incremental_with_wormholes_and_accelerat
         let retained = prune_train_reservation_to_active_path(
             map,
             vehicles,
-            &fleet,
+            fleet,
             head_id,
             &vehicles[i],
             previous,
@@ -733,7 +765,14 @@ pub(crate) fn update_train_reservations_incremental_with_wormholes_and_accelerat
             global.remove(step);
         }
         let reserved = compute_train_reservation_with_wormholes_indexed(
-            map, vehicles, i, &global, settings, wormholes, &occupancy,
+            map,
+            vehicles,
+            i,
+            &global,
+            settings,
+            wormholes,
+            occupancy
+                .get_or_insert_with(|| TrainOccupancyIndex::from_vehicles(map, vehicles, fleet)),
         );
         let retry_due = allow_stuck_wait_retry
             && vehicles[i].pbs_stuck
@@ -748,11 +787,11 @@ pub(crate) fn update_train_reservations_incremental_with_wormholes_and_accelerat
             // `TrainLocoHandler` hace rollback si el intento periódico no
             // consigue una posición segura; no deja publicada la extensión
             // parcial que haya recorrido `ChooseTrainTrack`.
-            previous.clone()
+            previous
         } else {
             follow_train_reservation(&previous, reserved, &vehicles[i])
         };
-        let reserved = merge_consist_footprint(map, vehicles, &fleet, head_id, reserved);
+        let reserved = merge_consist_footprint(map, vehicles, fleet, head_id, reserved);
         global.extend(reserved.iter().copied());
         vehicles[i].reserved_steps = reserved;
         refreshed += 1;
@@ -771,20 +810,28 @@ fn prune_train_reservation_to_active_path(
     vehicle: &Vehicle,
     previous: Vec<ReservedRailStep>,
 ) -> Vec<ReservedRailStep> {
-    let path_tiles: HashSet<TileCoord> = vehicle.path.iter().copied().collect();
-    let occupied: HashSet<TileCoord> =
-        crate::train_consist::consist_occupied_tiles_indexed(vehicles, fleet, head_id)
-            .into_iter()
-            .collect();
-    let retained = previous
-        .into_iter()
-        .filter(|step| {
+    if previous.is_empty() {
+        return previous;
+    }
+    let occupied = crate::train_consist::consist_occupied_tiles_indexed(vehicles, fleet, head_id);
+    let mut retained = previous;
+    // Las reservas cortas de una línea ocupan unos pocos elementos. Evitar
+    // construir dos tablas hash para comparar estas listas en ambos pases.
+    if retained.len().saturating_mul(vehicle.path.len()) <= 1024 {
+        retained.retain(|step| {
             step.tile == vehicle.pos
-                || path_tiles.contains(&step.tile)
                 || occupied.contains(&step.tile)
-        })
-        .collect();
-    merge_consist_footprint(map, vehicles, fleet, head_id, retained)
+                || vehicle.path.contains(&step.tile)
+        });
+    } else {
+        let path_tiles: ahash::AHashSet<_> = vehicle.path.iter().copied().collect();
+        retained.retain(|step| {
+            step.tile == vehicle.pos
+                || occupied.contains(&step.tile)
+                || path_tiles.contains(&step.tile)
+        });
+    }
+    merge_occupied_tiles(map, occupied, retained)
 }
 
 fn train_reservation_needs_refresh(

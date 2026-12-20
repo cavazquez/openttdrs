@@ -488,52 +488,56 @@ pub fn train_blocked_by_traffic_indexed(
         return false;
     };
     let self_id = vehicle.id;
-    let foreign = |v: &Vehicle| {
-        // Ambos son cabezas: si sus IDs difieren, necesariamente son consists
-        // distintos. `same_consist` reconstruía la topología completa para
-        // cada comparación de tráfico.
-        v.kind == VehicleKind::Train && v.is_consist_head() && v.id != self_id
-    };
+    let foreign_heads = fleet.train_heads(vehicles).filter(|v| v.id != self_id);
 
-    // Borrow current heads once. Preserve vector order: the look-ahead uses
-    // the first head on a tile, including duplicate IDs in malformed saves.
-    // This view cannot outlive this immutable query or become stale mid-tick.
-    let foreign_heads: Vec<_> = vehicles.iter().filter(|v| foreign(v)).collect();
-
-    if foreign_heads.iter().any(|v| v.pos == next) {
+    if foreign_heads.clone().any(|v| v.pos == next) {
         return true;
     }
 
     // Varios trenes pueden compartir la misma tesela de depósito (OpenTTD).
     if map.get_kind(vehicle.pos) != Some(crate::map::TileKind::RailDepot)
-        && foreign_heads.iter().any(|v| v.pos == vehicle.pos)
+        && foreign_heads.clone().any(|v| v.pos == vehicle.pos)
     {
         return true;
     }
 
     // Colisión con huella multi-tesela de otro consist.
     let self_tiles = consist_occupied_tiles_indexed(vehicles, fleet, self_id);
-    for other in &foreign_heads {
-        let other_tiles = consist_occupied_tiles_indexed(vehicles, fleet, other.id);
-        if other_tiles.contains(&next) {
-            return true;
-        }
-        // Varios trenes pueden compartir un depósito (OpenTTD); el solape de
-        // huella solo bloquea fuera de teselas `RailDepot`.
-        let footprint_conflict = self_tiles.iter().any(|t| {
-            other_tiles.contains(t)
-                && *t != vehicle.pos
-                && map.get_kind(*t) != Some(crate::map::TileKind::RailDepot)
-        });
-        if footprint_conflict {
-            return true;
+    for other in foreign_heads.clone() {
+        // Sólo guardar la topología. Las coordenadas se consultan en vivo:
+        // un tren anterior puede haberse movido durante este mismo tick.
+        let conflict = |tile: TileCoord| {
+            tile == next
+                || (tile != vehicle.pos
+                    && self_tiles.contains(&tile)
+                    && map.get_kind(tile) != Some(crate::map::TileKind::RailDepot))
+        };
+        if let Some(slots) = fleet.multi_unit_slots(other.id) {
+            if slots.iter().any(|&slot| conflict(vehicles[slot].pos)) {
+                return true;
+            }
+        } else if let Some(slot) = fleet.slot(other.id) {
+            let head = &vehicles[slot];
+            let span = u32::from(head.cached_total_length)
+                .div_ceil(u32::from(crate::train_consist::TILE_FRACTIONS))
+                .max(1) as usize;
+            if (!fleet.consist(other.id).is_empty() && conflict(head.pos))
+                || head
+                    .rail_tile_history
+                    .iter()
+                    .take(span - 1)
+                    .copied()
+                    .any(conflict)
+            {
+                return true;
+            }
         }
     }
 
     let mut prev = vehicle.pos;
     let mut cur = next;
     for dist in 0..64u8 {
-        if let Some(other) = foreign_heads.iter().find(|v| v.pos == cur) {
+        if let Some(other) = foreign_heads.clone().find(|v| v.pos == cur) {
             if !other.running {
                 return true;
             }
@@ -562,6 +566,17 @@ pub fn train_blocked_by_traffic_indexed(
 /// `true` si el look-ahead detecta otro tren viniendo de frente (no un seguidor).
 #[must_use]
 pub fn train_facing_head_on_traffic(map: &Map, vehicles: &[Vehicle], vehicle: &Vehicle) -> bool {
+    let mut fleet = FleetIndex::default();
+    fleet.rebuild(vehicles);
+    train_facing_head_on_traffic_indexed(map, vehicles, vehicle, &fleet)
+}
+
+pub(crate) fn train_facing_head_on_traffic_indexed(
+    map: &Map,
+    vehicles: &[Vehicle],
+    vehicle: &Vehicle,
+    fleet: &FleetIndex,
+) -> bool {
     if vehicle.kind != VehicleKind::Train || !vehicle.running || !vehicle.is_consist_head() {
         return false;
     }
@@ -569,14 +584,12 @@ pub fn train_facing_head_on_traffic(map: &Map, vehicles: &[Vehicle], vehicle: &V
         return false;
     };
     let self_id = vehicle.id;
-    let foreign =
-        |v: &Vehicle| v.kind == VehicleKind::Train && v.is_consist_head() && v.id != self_id;
-    let foreign_heads: Vec<_> = vehicles.iter().filter(|v| foreign(v)).collect();
+    let foreign_heads = fleet.train_heads(vehicles).filter(|v| v.id != self_id);
 
     let mut prev = vehicle.pos;
     let mut cur = next;
     for _ in 0..64 {
-        if let Some(other) = foreign_heads.iter().find(|v| v.pos == cur) {
+        if let Some(other) = foreign_heads.clone().find(|v| v.pos == cur) {
             if let Some(other_next) = other.movement_target() {
                 return other_next == prev || other_next == vehicle.pos;
             }

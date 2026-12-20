@@ -50,7 +50,7 @@ pub use train_reservation::{
     vehicle_segment_requires_path_reserve,
 };
 
-pub(crate) use train_reservation::update_train_reservations_incremental_with_wormholes_and_acceleration_phase;
+pub(crate) use train_reservation::update_reservations_indexed;
 
 // Reexports públicos desde try_reserve
 pub use try_reserve::try_path_reserve;

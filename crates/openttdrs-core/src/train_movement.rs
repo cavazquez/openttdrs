@@ -403,6 +403,38 @@ pub fn train_render_dir_on_track(enter_diag: u8, track_bit: u8, _progress: f32) 
     VEHICLE_SUBCOORD[diag_dir_index(enter_diag)][track].map(|sub| sub.dir)
 }
 
+/// Valida los dos extremos de un enlace largo antes de recorrerlo.
+pub(crate) fn rail_span_end(map: &crate::Map, from: crate::TileCoord) -> Option<crate::TileCoord> {
+    match map.get_kind(from)? {
+        crate::TileKind::RailBridge => crate::rail_bridge_other_end(map, from),
+        crate::TileKind::RailTunnel => {
+            crate::pathfinder::tunnel_other_end(map, from, crate::TileKind::RailTunnel)
+        }
+        _ => None,
+    }
+}
+
+/// Distancia entre bocas y rumbo físico en un puente o túnel.
+pub(crate) fn rail_span_step(
+    map: &crate::Map,
+    from: crate::TileCoord,
+    to: crate::TileCoord,
+) -> Option<(u16, u8)> {
+    let length = from.x.abs_diff(to.x).saturating_add(from.y.abs_diff(to.y));
+    if length <= 1 || rail_span_end(map, from) != Some(to) {
+        return None;
+    }
+    Some((u16::try_from(length).ok()?, (map.get(from)?.m5 & 3) * 2 + 1))
+}
+
+/// El SAV guarda el rumbo físico de la unidad, no la diagonal de entrada.
+/// En las piezas cortas hay que invertir la tabla para recuperar esa diagonal.
+pub(crate) fn entry_for_train_heading(track: u8, heading: u8) -> Option<u8> {
+    [crate::DIR_NE, crate::DIR_SE, crate::DIR_SW, crate::DIR_NW]
+        .into_iter()
+        .find(|&entry| train_render_dir_on_track(entry, track, 0.0) == Some(heading))
+}
+
 /// Dirección de sprite en la pieza elegida desde el lado de entrada.
 #[must_use]
 pub fn train_render_dir_on_rail(enter_diag: u8, track_bits: u8, progress: f32) -> Option<u8> {

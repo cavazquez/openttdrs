@@ -2,19 +2,14 @@
 
 use super::super::SavError;
 
-/// Codifica un valor gamma (< 2^14) para chunks de tabla.
-///
-/// # Errors
-///
-/// Devuelve error si `v >= 2^14`.
-pub(crate) fn write_gamma(v: u32, buf: &mut Vec<u8>) -> Result<(), SavError> {
-    if v >= (1 << 14) {
-        return Err(SavError::ValueOutOfRange {
-            field: "gamma",
-            value: v,
-        });
-    }
-    write_full_gamma(v, buf);
+/// Longitudes de las filas, listas e índices admiten las cinco formas de
+/// `OpenTTD`. Comprobar la conversión antes de emitir el primer byte.
+pub(crate) fn write_gamma(v: impl TryInto<u32>, buf: &mut Vec<u8>) -> Result<(), SavError> {
+    let value = v.try_into().map_err(|_| SavError::ValueOutOfRange {
+        field: "gamma",
+        value: u32::MAX,
+    })?;
+    write_full_gamma(value, buf);
     Ok(())
 }
 
@@ -48,7 +43,13 @@ pub(super) fn write_full_gamma(value: u32, buf: &mut Vec<u8>) {
 ///
 /// Devuelve error si la longitud del string `>= 2^14`.
 pub(crate) fn write_str(s: &str, buf: &mut Vec<u8>) -> Result<(), SavError> {
-    write_gamma(s.len() as u32, buf)?;
+    if s.len() >= (1 << 14) {
+        return Err(SavError::ValueOutOfRange {
+            field: "string",
+            value: u32::try_from(s.len()).unwrap_or(u32::MAX),
+        });
+    }
+    write_gamma(s.len(), buf)?;
     buf.extend_from_slice(s.as_bytes());
     Ok(())
 }
@@ -125,16 +126,12 @@ mod tests {
     }
 
     #[test]
-    fn write_gamma_16384_fails() {
+    fn table_gamma_accepts_long_kale_record_and_rejects_overflow() {
         let mut buf = Vec::new();
-        let result = write_gamma(16384, &mut buf);
-        assert!(result.is_err());
-        if let Err(SavError::ValueOutOfRange { field, value }) = result {
-            assert_eq!(field, "gamma");
-            assert_eq!(value, 16384);
-        } else {
-            panic!("Expected ValueOutOfRange error");
-        }
+        assert!(write_gamma(18_630_usize, &mut buf).is_ok());
+        assert_eq!(buf, vec![0xc0, 0x48, 0xc6]);
+        assert!(write_gamma(1_u64 << 32, &mut buf).is_err());
+        assert_eq!(buf.len(), 3);
     }
 
     #[test]

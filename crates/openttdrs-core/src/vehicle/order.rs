@@ -572,6 +572,9 @@ const fn default_depot_stop() -> bool {
 }
 
 impl VehicleOrder {
+    /// Destino dinámico, independiente del tamaño del mapa. Sólo para Depot.
+    pub(crate) const NEAREST_DEPOT: TileCoord = TileCoord::new(-1, -1);
+
     #[must_use]
     pub const fn destination(self) -> TileCoord {
         match self {

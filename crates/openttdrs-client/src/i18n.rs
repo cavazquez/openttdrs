@@ -967,6 +967,7 @@ pub(crate) fn text(locale: Locale, source: &str) -> &str {
         "Nuevos helicópteros" => "New helicopters",
         "Nuevos aviones" => "New aircraft",
         "Nuevos vehículos de carretera" => "New road vehicles",
+        "Número" => "Number",
         "Nombre" => "Name",
         "Precio" => "Price",
         "vagón" => "wagon",

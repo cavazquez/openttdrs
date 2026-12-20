@@ -146,7 +146,7 @@ fn train_render_direction_with_map(map: &Map, v: &Vehicle, pose: VehiclePose) ->
 /// recta aunque YAPF hubiese elegido una curva. Aquí se reconstruyen los dos
 /// lados desde `anterior → actual → siguiente`; para followers, el controlador
 /// conserva esos rumbos en `direction`/`curve_prev_direction`.
-fn train_route_on_tile(
+pub(crate) fn train_route_on_tile(
     map: &Map,
     v: &Vehicle,
     pose: VehiclePose,
@@ -180,10 +180,36 @@ fn train_route_on_tile(
         (enter, outbound)
     });
 
-    let Some(tile) = map.get(pose.pos).filter(|tile| tile.kind == TileKind::Rail) else {
+    let Some(tile) = map.get(pose.pos) else {
         return (enter, None);
     };
+    if tile.kind == TileKind::RailDepot
+        && let Some(mouth) = rail_depot_mouth_dir(map, pose.pos)
+        && train_entering_depot(v, pose, mouth)
+    {
+        return (v.direction, Some(v.train_track));
+    }
+    if matches!(tile.kind, TileKind::RailBridge | TileKind::RailTunnel) {
+        let heading = pose.train_route.map_or(v.direction, |route| route.0);
+        let heading = if heading & 1 != 0 { heading } else { enter };
+        return (heading, Some(if heading & 2 == 0 { 1 } else { 2 }));
+    }
+    if tile.kind != TileKind::Rail {
+        return (enter, None);
+    }
     let track_bits = tile.m5 & 0x3F;
+    // Antes del primer paso de una partida cargada puede faltar el camino.
+    // El rumbo cardinal de VEHS ya es el de la pieza, no un lado de entrada.
+    if pose.train_route.is_none()
+        && pose.pos == v.pos
+        && v.path.is_empty()
+        && v.direction & 1 == 0
+        && track_bits & v.train_track != 0
+        && let Some(entry) =
+            crate::train_movement::entry_for_train_heading(v.train_track, v.direction)
+    {
+        return (entry, Some(v.train_track));
+    }
     let entry_side = crate::map::opposite_diag_dir(diag_dir_side(enter));
     let exit_side = diag_dir_side(outbound);
     let route_track = crate::map::rail_bit_for_sides(entry_side, exit_side);
@@ -198,10 +224,17 @@ fn train_route_on_tile(
     }) {
         return (enter, Some(step.track));
     }
-    (
-        enter,
-        crate::train_movement::track_bit_for_movement(enter, track_bits),
-    )
+    let track = crate::train_movement::track_bit_touching_side(entry_side, track_bits);
+    if let Some(bit) = track
+        && (enter & 1 == 0 || train_render_dir_on_track(enter, bit, 0.0).is_none())
+        && let Some((a, b)) = crate::train_movement::rail_track_sides(bit)
+    {
+        // Historial incompleto: si sólo hay una pieza, usar el lado que
+        // conecta con la salida conocida, incluso en las vías paralelas.
+        let entry = if a == exit_side { b } else { a };
+        return (crate::map::opposite_diag_dir(entry) * 2 + 1, track);
+    }
+    (enter, track)
 }
 
 fn train_previous_tile_at(v: &Vehicle, pose: VehiclePose) -> Option<crate::map::TileCoord> {
@@ -213,11 +246,27 @@ fn train_previous_tile_at(v: &Vehicle, pose: VehiclePose) -> Option<crate::map::
     }
 }
 
+// A follower can already be on the depot tile while still occupying
+// ordinary track in VEHS. It keeps facing into the mouth until stored.
+fn train_entering_depot(v: &Vehicle, pose: VehiclePose, mouth: u8) -> bool {
+    v.prev_unit.is_some()
+        && pose.pos == v.pos
+        && v.depot_leave_cleared
+        && matches!(v.train_track, 1 | 2)
+        && v.direction == crate::vehicle::reverse_direction(train_depot_facing(mouth))
+}
+
 fn train_subtile_with_map(v: &Vehicle, pose: VehiclePose, map: Option<&Map>) -> (f32, f32) {
     if let Some(map) = map
         && vehicle_in_depot(map, pose.pos)
         && let Some(mouth) = rail_depot_mouth_dir(map, pose.pos)
     {
+        if train_entering_depot(v, pose, mouth)
+            && let Some(sub) =
+                train_subtile_on_track(v.direction, v.train_track, pose.movement_progress_f())
+        {
+            return sub;
+        }
         return train_depot_subtile(mouth, pose.movement_progress_f());
     }
     if let Some(map) = map {
@@ -303,7 +352,11 @@ pub fn vehicle_render_direction_at_with_map(
         && vehicle_in_depot(map, pose.pos)
         && let Some(mouth) = rail_depot_mouth_dir(map, pose.pos)
     {
-        return train_depot_facing(mouth);
+        return if train_entering_depot(v, pose, mouth) {
+            v.direction
+        } else {
+            train_depot_facing(mouth)
+        };
     }
     if let Some(direction) = road_depot_direction(v.road_depot_phase) {
         return direction;

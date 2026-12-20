@@ -338,6 +338,27 @@ mod tests {
     }
 
     #[test]
+    fn ore_without_a_next_hop_is_kept_at_its_origin_even_when_accepted() {
+        use crate::vehicle::OrderUnloadType::{Transfer, UnloadIfPossible};
+        let at = TileCoord::new(51, 6);
+        let other = TileCoord::new(130, 1);
+        let packet =
+            CargoPacket::new(CargoType::IronOre, 30, TileCoord::new(55, 6)).with_first_station(at);
+        assert_eq!(
+            choose_cargo_action(&packet, at, &[other], UnloadIfPossible, true),
+            CargoUnloadAction::Keep
+        );
+        assert_eq!(
+            choose_cargo_action(&packet, other, &[], UnloadIfPossible, true),
+            CargoUnloadAction::Deliver
+        );
+        assert_eq!(
+            choose_cargo_action(&packet, at, &[], Transfer, true),
+            CargoUnloadAction::Transfer
+        );
+    }
+
+    #[test]
     fn forced_unload_delivers_when_accepted_and_transfers_otherwise() {
         use crate::vehicle::OrderUnloadType;
 

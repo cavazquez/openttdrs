@@ -19,6 +19,8 @@ pub struct VehiclePose {
     pub road_frame_f: f32,
     /// Índice en `Vehicle::path` del siguiente paso desde `pos`.
     pub path_index: usize,
+    /// Distancia recorrida por el tablero a partir de la rampa lógica.
+    pub train_span_offset: u16,
     /// Entrada/salida de la pieza proyectada para un follower sin path propio.
     /// Sólo presentación; no modifica los rumbos autoritativos del vehículo.
     pub train_route: Option<(
@@ -69,8 +71,17 @@ impl VehiclePose {
             road_frame_f,
             path_index: 0,
             train_route: None,
+            train_span_offset: v.train_span_offset,
             drive_on_right: false,
         }
+    }
+
+    /// Tesela física, que difiere de la rampa lógica dentro de un puente.
+    #[must_use]
+    pub fn physical_tile(self, direction: u8) -> TileCoord {
+        let (dx, dy) = crate::map::diag_dir_offset(direction >> 1);
+        let distance = i32::from(self.train_span_offset);
+        TileCoord::new(self.pos.x + dx * distance, self.pos.y + dy * distance)
     }
 
     /// Marca el lado de circulación para tablas `_rv_station_*` / `_road_drive_data`.
@@ -187,7 +198,12 @@ fn train_heading_after_tile_entry(v: &Vehicle, previous: TileCoord, pose: Vehicl
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn extrapolate_train_pose(v: &Vehicle, mut pose: VehiclePose, alpha: f32) -> VehiclePose {
+fn extrapolate_train_pose(
+    v: &Vehicle,
+    mut pose: VehiclePose,
+    alpha: f32,
+    map: Option<&crate::Map>,
+) -> VehiclePose {
     if v.cur_speed == 0 || movement_target_at(v, pose.pos, pose.path_index).is_none() {
         return pose;
     }
@@ -211,6 +227,16 @@ fn extrapolate_train_pose(v: &Vehicle, mut pose: VehiclePose, alpha: f32) -> Veh
             return pose;
         };
         budget -= boundary_cost;
+        if let Some((length, heading)) =
+            map.and_then(|m| crate::train_movement::rail_span_step(m, pose.pos, next))
+            && pose.train_span_offset < length - 1
+        {
+            pose.train_span_offset += 1;
+            direction = heading;
+            pixel = 0.0;
+            continue;
+        }
+        pose.train_span_offset = 0;
         let previous = pose.pos;
         pose.pos = next;
         pose.path_index = next_index;
@@ -338,6 +364,17 @@ fn previous_tile_on_route(
 #[must_use]
 #[allow(clippy::cast_precision_loss)]
 pub fn extrapolate_vehicle_pose(v: &Vehicle, alpha: f32) -> VehiclePose {
+    extrapolate_vehicle_pose_with_map(v, alpha, None)
+}
+
+/// Proyección que también conoce el largo de los enlaces entre rampas.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn extrapolate_vehicle_pose_with_map(
+    v: &Vehicle,
+    alpha: f32,
+    map: Option<&crate::Map>,
+) -> VehiclePose {
     let mut pose = VehiclePose::from_vehicle(v);
     let alpha = alpha.clamp(0.0, 1.0);
     if alpha <= 0.0
@@ -360,7 +397,7 @@ pub fn extrapolate_vehicle_pose(v: &Vehicle, alpha: f32) -> VehiclePose {
         return pose;
     }
     if v.kind == VehicleKind::Train {
-        return extrapolate_train_pose(v, pose, alpha);
+        return extrapolate_train_pose(v, pose, alpha, map);
     }
     let mut step = f32::from(v.progress_step());
     if step <= f32::EPSILON {

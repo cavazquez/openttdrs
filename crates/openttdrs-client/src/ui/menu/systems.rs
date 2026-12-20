@@ -81,7 +81,7 @@ pub(crate) fn handle_toolbar_navigation_button(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_toolbar_menu_entries(
-    entries: Query<(&UiInteraction, &ToolbarMenuEntry), With<UiButton>>,
+    entries: Query<(Ref<UiInteraction>, &ToolbarMenuEntry), With<UiButton>>,
     mouse: Res<ButtonInput<MouseButton>>,
     context: Res<ToolbarContext>,
     mut menu_state: ResMut<ToolbarMenuState>,
@@ -94,7 +94,13 @@ pub(crate) fn handle_toolbar_menu_entries(
     mut extra_viewport: ResMut<ExtraViewportWindowState>,
 ) {
     for (interaction, entry) in &entries {
-        let click_select = *interaction == UiInteraction::Pressed && !menu_state.pointer_capture;
+        // Al ocultar el desplegable la liberación del botón puede llegar a
+        // la ventana recién abierta. No volver a enviar la ruta desde una
+        // fila que ya no está en el menú activo.
+        let click_select = interaction.is_changed()
+            && *interaction == UiInteraction::Pressed
+            && !menu_state.pointer_capture
+            && menu_state.open == Some(entry.menu);
         let drag_release_select = menu_state.pointer_capture
             && prefs.toolbar_dropdown_autoselect
             && mouse.just_released(MouseButton::Left)

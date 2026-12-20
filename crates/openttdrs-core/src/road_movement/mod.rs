@@ -35,9 +35,10 @@ pub use overtake::{
     road_veh_check_overtake_with_catalog,
 };
 pub use pose::{
-    VehiclePose, extrapolate_vehicle_pose, retreat_vehicle_pose, retreat_vehicle_pose_distance,
-    vehicle_render_progress,
+    VehiclePose, extrapolate_vehicle_pose, extrapolate_vehicle_pose_with_map, retreat_vehicle_pose,
+    retreat_vehicle_pose_distance, vehicle_render_progress,
 };
+pub(crate) use render_pose::train_route_on_tile;
 pub use render_pose::{
     road_turn_entry_exit, train_subtile_direction, vehicle_render_direction,
     vehicle_render_direction_at, vehicle_render_direction_at_with_map, vehicle_sprite_direction_at,

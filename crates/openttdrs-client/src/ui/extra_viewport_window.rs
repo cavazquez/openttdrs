@@ -44,6 +44,7 @@ pub(crate) fn setup_extra_viewport_window(
 
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         MapPreviewCamera,
         ExtraViewportCamera,
         Camera {

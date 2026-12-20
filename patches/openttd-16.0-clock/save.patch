@@ -1,0 +1,14 @@
+diff --git a/src/video/sdl2_v.cpp b/src/video/sdl2_v.cpp
+index 46253bf..0675aca 100644
+--- a/src/video/sdl2_v.cpp
++++ b/src/video/sdl2_v.cpp
+@@ -19,0 +20 @@
++#include "../saveload/saveload_func.h"
+@@ -502,0 +504,7 @@ bool VideoDriver_SDL_Base::PollEvent()
++			if (ev.key.keysym.sym == SDLK_F5 && std::getenv("OPENTTDRS_CLOCK_SAVE") != nullptr) {
++				if (ev.key.repeat == 0 && !FioCheckFileExists("snapshot.sav", Subdirectory::None)) {
++					const auto result = SaveOrLoad("snapshot.sav", SaveLoadOperation::Save, DetailedFileType::GameFile, Subdirectory::None);
++					fmt::print(stderr, "SAVE,{}\n", result == SaveLoadResult::Ok);
++				}
++				break;
++			}

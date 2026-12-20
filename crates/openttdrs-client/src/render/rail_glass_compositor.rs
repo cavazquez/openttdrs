@@ -116,6 +116,7 @@ type MaskProxyData = (
 #[derive(Resource, Clone, ExtractResource)]
 #[extract_app(RenderApp)]
 struct RailGlassPostProcessAssets {
+    active: bool,
     mask: Handle<Image>,
     visibility: Handle<Image>,
     lut: Handle<Image>,
@@ -132,15 +133,18 @@ impl Plugin for RailGlassCompositorPlugin {
             ExtractComponentPlugin::<RailGlassPostProcessSettings>::default(),
             ExtractResourcePlugin::<RailGlassPostProcessAssets>::default(),
         ))
+        .init_resource::<GlassArea>()
         .add_systems(Startup, setup_rail_glass_targets)
         .add_systems(
             Update,
             (
+                update_glass_visibility,
+                sync_rail_glass_mask_proxies.run_if(glass_is_active),
                 sync_rail_glass_mask_camera,
-                sync_rail_glass_mask_proxies
-                    .after(crate::bevy_app::UpdateSet::RenderRefresh)
-                    .in_set(RailGlassProxySync),
-            ),
+            )
+                .chain()
+                .after(crate::bevy_app::UpdateSet::RenderRefresh)
+                .in_set(RailGlassProxySync),
         );
 
         if std::env::var_os("OPENTTDRS_MAP_SPRITE_TRACE_OUT").is_some() {
@@ -225,9 +229,13 @@ fn mask_sprite_matches_source(mask: &Sprite, source: &Sprite, is_glass: bool) ->
 /// El resultado de este pase no se usa como cobertura: sólo indica si el
 /// vidrio ganó frente a un sprite normal. La cobertura continúa viniendo de
 /// la cámara original `Sprite`, que conserva exactamente el muestreo del atlas.
+#[allow(clippy::too_many_arguments)] // sistemas ECS y recursos de atlas opcionales
 fn sync_rail_glass_mask_proxies(
     mut commands: Commands,
     mut cache: Local<RailGlassMaskProxyCache>,
+    area: Option<Res<GlassArea>>,
+    images: Option<Res<Assets<Image>>>,
+    layouts: Option<Res<Assets<TextureAtlasLayout>>>,
     sources: Query<
         (
             Entity,
@@ -247,6 +255,7 @@ fn sync_rail_glass_mask_proxies(
     mut changed_proxies: Local<EntityHashSet>,
 ) {
     let _measurement = crate::performance::measure(crate::performance::Phase::Glass);
+    let area = area.as_ref().and_then(|a| a.0);
     changed_proxies.clear();
     changed_proxies.extend(proxy_queries.p0().iter());
     let mut proxies = proxy_queries.p1();
@@ -274,6 +283,24 @@ fn sync_rail_glass_mask_proxies(
         glass_source,
     ) in &sources
     {
+        // Sólo las geometrías que cubren algún píxel de vidrio pueden
+        // ocluirlo. El área usa coordenadas del mapa, no de la ventana.
+        if let Some(area) = area
+            && let Some(size) = super::house_viewport_sort::sprite_render_size(
+                &source_sprite,
+                images.as_deref(),
+                layouts.as_deref(),
+            )
+            && !glass_intersects_view(
+                area.half_size(),
+                source_transform.translation.truncate() - area.center(),
+                size,
+                &source_transform,
+                *source_anchor,
+            )
+        {
+            continue;
+        }
         // Stable sources still participate in liveness and keep their proxy.
         // A changed-proxy scan catches external edits without fetching every
         // mutable component tuple. The live query check also repairs despawns
@@ -411,12 +438,14 @@ fn setup_rail_glass_targets(
         RenderAssetUsages::default(),
     ));
     commands.insert_resource(RailGlassPostProcessAssets {
+        active: false,
         mask: mask.clone(),
         visibility: visibility.clone(),
         lut,
     });
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         RailGlassMaskCamera,
         Camera {
             order: -100,
@@ -431,6 +460,7 @@ fn setup_rail_glass_targets(
     ));
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         RailGlassOcclusionCamera,
         Camera {
             order: -101,
@@ -452,6 +482,89 @@ fn physical_window_size(window: &Window) -> (u32, u32) {
     )
 }
 
+// Sólo el vidrio puede cambiar la imagen final. Si ninguna cubierta toca
+// la vista, evitar ambas pasadas y la copia de oclusores. El sistema de
+// proxies conserva su último tick de ejecución para resincronizar al volver.
+fn glass_is_active(targets: Option<Res<RailGlassPostProcessAssets>>) -> bool {
+    targets.is_some_and(|t| t.active)
+}
+
+fn glass_intersects_view(
+    half: Vec2,
+    offset: Vec2,
+    size: Vec2,
+    transform: &Transform,
+    anchor: Anchor,
+) -> bool {
+    // Envolvente conservadora para cualquier rotación y ancla. Dos píxeles
+    // de tolerancia ya están incluidos en el semiancho de la vista.
+    let radius =
+        ((anchor.as_vec().abs() + Vec2::splat(0.5)) * size * transform.scale.truncate()).length();
+    !offset.abs().cmpgt(half + radius).any()
+}
+
+/// Área de oclusión en coordenadas del mundo. Un recurso ausente o sin
+/// límites conserva todos los proxies para pruebas, atlas pendientes y trazas.
+#[derive(Resource, Default)]
+struct GlassArea(Option<Rect>);
+
+#[allow(clippy::too_many_arguments)]
+fn update_glass_visibility(
+    targets: Option<ResMut<RailGlassPostProcessAssets>>,
+    mut area: ResMut<GlassArea>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    cameras: Query<(&Transform, &Projection), With<crate::render::PrimaryGameCamera>>,
+    glass: Query<(&Sprite, &Transform, &Anchor, &Visibility), With<RailGlassMaskSource>>,
+    images: Res<Assets<Image>>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
+    mut trace: Local<Option<bool>>,
+) {
+    let Some(mut targets) = targets else { return };
+    area.0 = None;
+    if !*trace.get_or_insert_with(|| std::env::var_os("OPENTTDRS_MAP_SPRITE_TRACE_OUT").is_some())
+        && let (Ok(window), Ok((camera, Projection::Orthographic(projection)))) =
+            (windows.single(), cameras.single())
+    {
+        let half = (window.size() * 0.5 + Vec2::splat(2.0)) * projection.scale;
+        let mut bounds: Option<Rect> = None;
+        for (sprite, transform, anchor, visibility) in &glass {
+            if *visibility == Visibility::Hidden {
+                continue;
+            }
+            let Some(size) = super::house_viewport_sort::sprite_render_size(
+                sprite,
+                Some(&images),
+                Some(&layouts),
+            ) else {
+                targets.active = true;
+                return;
+            };
+            let pos = transform.translation.truncate();
+            if glass_intersects_view(
+                half,
+                pos - camera.translation.truncate(),
+                size,
+                transform,
+                *anchor,
+            ) {
+                let radius = ((anchor.as_vec().abs() + Vec2::splat(0.5))
+                    * size
+                    * transform.scale.truncate())
+                .length();
+                let roof =
+                    Rect::from_center_half_size(pos, Vec2::splat(radius + projection.scale * 2.0));
+                bounds = Some(bounds.map_or(roof, |b| b.union(roof)));
+            }
+        }
+        if targets.active != bounds.is_some() {
+            targets.active = bounds.is_some();
+        }
+        area.0 = bounds;
+    } else if !targets.active {
+        targets.active = true;
+    }
+}
+
 fn sync_rail_glass_mask_camera(
     targets: Option<Res<RailGlassPostProcessAssets>>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -471,7 +584,7 @@ fn sync_rail_glass_mask_camera(
         return;
     };
 
-    let Some(targets) = targets else {
+    let Some(targets) = targets.filter(|t| t.active) else {
         if let Ok((mut mask_camera, ..)) = cameras.p1().single_mut() {
             mask_camera.is_active = false;
         }
@@ -482,15 +595,14 @@ fn sync_rail_glass_mask_camera(
     };
     if let Some(window) = windows.iter().next() {
         let (width, height) = physical_window_size(window);
-        if let Some(mut mask) = images.get_mut(&targets.mask)
-            && (mask.width(), mask.height()) != (width, height)
-        {
-            *mask = Image::new_target_texture(width, height, TextureFormat::Rgba8Unorm, None);
-        }
-        if let Some(mut visibility) = images.get_mut(&targets.visibility)
-            && (visibility.width(), visibility.height()) != (width, height)
-        {
-            *visibility = Image::new_target_texture(width, height, TextureFormat::Rgba8Unorm, None);
+        for handle in [&targets.mask, &targets.visibility] {
+            if images
+                .get(handle)
+                .is_some_and(|i| (i.width(), i.height()) != (width, height))
+                && let Some(mut target) = images.get_mut(handle)
+            {
+                *target = Image::new_target_texture(width, height, TextureFormat::Rgba8Unorm, None);
+            }
         }
     }
 
@@ -689,7 +801,7 @@ fn apply_rail_glass_post_process(
     mut cache: Local<RailGlassBindGroupCache>,
     mut ctx: RenderContext,
 ) {
-    let Some(assets) = assets else {
+    let Some(assets) = assets.filter(|t| t.active) else {
         return;
     };
     let Some(pipeline_resource) = pipeline else {
@@ -759,6 +871,27 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use super::*;
+
+    #[test]
+    fn glass_culling_preserves_cover_at_the_edge_even_with_an_offset_anchor() {
+        let half = Vec2::new(320., 240.);
+        let size = Vec2::new(72., 16.);
+        let transform = Transform::default();
+        assert!(glass_intersects_view(
+            half,
+            Vec2::new(390., 0.),
+            size,
+            &transform,
+            Anchor::CENTER_RIGHT
+        ));
+        assert!(!glass_intersects_view(
+            half,
+            Vec2::new(430., 0.),
+            size,
+            &transform,
+            Anchor::CENTER_RIGHT
+        ));
+    }
 
     #[test]
     fn fitted_mask_depth_preserves_xy_zoom_and_distinguishes_close_surfaces() {

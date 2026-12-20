@@ -7,7 +7,7 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::text::EditableText;
 use bevy::ui::widget::ImageNode;
 
-use crate::render::MapPreviewCamera;
+use crate::render::{MapPreviewCamera, WORLD_CAMERA_FAR, WORLD_CAMERA_NEAR};
 use crate::ui::floating_window::{
     FloatingWindowId, TITLE_CRIMSON, WINDOW_TEXT, WindowKey, spawn_floating_window_keyed,
     window_text_font,
@@ -58,6 +58,10 @@ pub(crate) fn setup_vehicle_window(
         Transform::default(),
         Projection::Orthographic(OrthographicProjection {
             scale: PREVIEW_SCALE,
+            // La cámara sigue al tren en z=999. La proyección 2D por defecto
+            // recorta el suelo en z=-100 y deja las vías sobre el fondo azul.
+            near: WORLD_CAMERA_NEAR,
+            far: WORLD_CAMERA_FAR,
             ..OrthographicProjection::default_2d()
         }),
     ));
@@ -108,6 +112,7 @@ fn spawn_vehicle_window_content(
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Px(PREVIEW_TEX_H as f32),
+                flex_grow: 1.0,
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
@@ -146,9 +151,11 @@ fn spawn_vehicle_window_content(
             Text::new(""),
             window_text_font(asset_server, UiFontRole::Caption),
             TextColor(STATUS_STOPPED),
+            BackgroundColor(Color::srgb(0.18, 0.15, 0.10)),
             Node {
                 width: Val::Percent(100.0),
                 min_height: Val::Px(16.0),
+                padding: UiRect::all(Val::Px(3.0)),
                 margin: UiRect::bottom(Val::Px(2.0)),
                 ..default()
             },
@@ -228,7 +235,7 @@ fn spawn_vehicle_window_content(
                     row,
                     asset_server,
                     VehicleWindowButton::Timetable,
-                    "text:⏱",
+                    "text:◷",
                     "Horario",
                     false,
                     slot,
@@ -278,64 +285,13 @@ fn spawn_vehicle_window_content(
                     false,
                     slot,
                 );
-            });
-        panel
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: Val::Px(2.0),
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: Val::Px(2.0),
-                    margin: UiRect::top(Val::Px(2.0)),
-                    ..default()
-                },
-                VehicleWindowTrainOnly,
-                chain_slot,
-                BuildMenuUi,
-            ))
-            .with_children(|row| {
-                spawn_vehicle_icon(
-                    row,
-                    asset_server,
-                    VehicleWindowButton::TurnAround,
-                    "text:↺",
-                    "Dar la vuelta",
-                    false,
-                    slot,
-                );
-                spawn_vehicle_icon(
-                    row,
-                    asset_server,
-                    VehicleWindowButton::ForceProceed,
-                    "text:⏭",
-                    "Forzar paso",
-                    false,
-                    slot,
-                );
-            });
-        panel
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: Val::Px(2.0),
-                    display: Display::None,
-                    margin: UiRect::top(Val::Px(2.0)),
-                    ..default()
-                },
-                VehicleWindowRefitOnly,
-                chain_slot,
-                BuildMenuUi,
-            ))
-            .with_children(|row| {
-                spawn_vehicle_icon(
-                    row,
-                    asset_server,
-                    VehicleWindowButton::Refit,
-                    "text:⚙",
-                    "Refit carga",
-                    false,
-                    slot,
-                );
+                for (action, icon, tooltip) in [
+                    (VehicleWindowButton::TurnAround, "text:↺", "Dar la vuelta"),
+                    (VehicleWindowButton::ForceProceed, "text:»", "Forzar paso"),
+                    (VehicleWindowButton::Refit, "text:↔", "Refit carga"),
+                ] {
+                    spawn_vehicle_icon(row, asset_server, action, icon, tooltip, false, slot);
+                }
             });
     });
 }
@@ -381,46 +337,54 @@ fn spawn_vehicle_icon(
     is_toggle: bool,
     slot: u8,
 ) {
-    parent
-        .spawn((
-            UiButton,
-            action,
-            ToolbarTooltipTarget { text: tip },
-            Node {
-                width: Val::Px(ICON_BTN),
-                height: Val::Px(ICON_BTN),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(1.0)),
-                ..default()
-            },
-            BackgroundColor(BTN_BG),
-            BorderColor::all(BTN_BORDER),
-            UiInteraction::default(),
-            BuildMenuUi,
-        ))
-        .with_children(|btn| {
-            if let Some(label) = icon.strip_prefix("text:") {
-                let mut text = btn.spawn((
-                    Text::new(label),
-                    TextFont {
-                        font_size: FontSize::Px(ICON_IMG + 2.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.96, 0.92, 0.78)),
-                ));
-                if is_toggle {
-                    text.insert((VehicleWindowToggleText, VehicleChainSlot(slot)));
-                }
-            } else {
-                btn.spawn((
-                    ImageNode::new(asset_server.load::<Image>(icon.to_string())),
-                    Node {
-                        width: Val::Px(ICON_IMG),
-                        height: Val::Px(ICON_IMG),
-                        ..default()
-                    },
-                ));
+    let mut button = parent.spawn((
+        UiButton,
+        action,
+        ToolbarTooltipTarget { text: tip },
+        Node {
+            width: Val::Px(ICON_BTN),
+            height: Val::Px(ICON_BTN),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BackgroundColor(BTN_BG),
+        BorderColor::all(BTN_BORDER),
+        UiInteraction::default(),
+        BuildMenuUi,
+    ));
+    match action {
+        VehicleWindowButton::TurnAround | VehicleWindowButton::ForceProceed => {
+            button.insert((VehicleWindowTrainOnly, VehicleChainSlot(slot)));
+        }
+        VehicleWindowButton::Refit => {
+            button.insert((VehicleWindowRefitOnly, VehicleChainSlot(slot)));
+        }
+        _ => {}
+    }
+    button.with_children(|btn| {
+        if let Some(label) = icon.strip_prefix("text:") {
+            let mut text = btn.spawn((
+                Text::new(label),
+                TextFont {
+                    font_size: FontSize::Px(ICON_IMG + 2.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.96, 0.92, 0.78)),
+            ));
+            if is_toggle {
+                text.insert((VehicleWindowToggleText, VehicleChainSlot(slot)));
             }
-        });
+        } else {
+            btn.spawn((
+                ImageNode::new(asset_server.load::<Image>(icon.to_string())),
+                Node {
+                    width: Val::Px(ICON_IMG),
+                    height: Val::Px(ICON_IMG),
+                    ..default()
+                },
+            ));
+        }
+    });
 }

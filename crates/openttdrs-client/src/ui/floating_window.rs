@@ -393,8 +393,8 @@ struct FloatingWindowContent(FloatingWindowId);
 struct FloatingWindowChromeState {
     shaded: bool,
     sticky: bool,
-    /// Altura declarada antes de plegar (`Auto` o el tamaño elegido por resize).
-    unshaded_height: Option<Val>,
+    /// Altura y mínimo declarados antes de plegar la ventana.
+    unshaded_height: Option<(Val, Val)>,
 }
 
 /// Recuerda la última visibilidad para detectar una apertura real.
@@ -1125,7 +1125,12 @@ pub(crate) fn spawn_floating_window_keyed(
     let width = geo
         .and_then(|geometry| geometry.width)
         .map_or(width, f32::from);
-    let height = geo.and_then(|geometry| geometry.height).map(f32::from);
+    // El descriptor de OpenTTD ubica los botones al costado. En el port
+    // las acciones, el estado y la formación se apilan debajo del visor.
+    let height = geo
+        .filter(|_| id != FloatingWindowId::Vehicle)
+        .and_then(|geometry| geometry.height)
+        .map(f32::from);
     // Evita incluso un frame inicial superpuesto: los paneles no modales usan
     // su posición de fallback hasta que el buscador de huecos los coloca al
     // hacerse visibles. Los diálogos conservan `WDP_CENTER`.
@@ -1366,6 +1371,31 @@ pub(crate) fn drag_window_position(
     clamp_window_position(target, window_size, viewport)
 }
 
+/// La barra de acciones de los vehículos cambia de filas según el ancho,
+/// el tipo de vehículo y el editor de nombre. El tamaño guardado es un
+/// mínimo, incluso al restaurar perfiles con el antiguo alto fijo de 134.
+fn apply_window_size(id: FloatingWindowId, node: &mut Node, size: Vec2) {
+    node.width = Val::Px(size.x);
+    if id == FloatingWindowId::Vehicle {
+        node.height = Val::Auto;
+        node.min_height = Val::Px(size.y);
+    } else {
+        node.height = Val::Px(size.y);
+    }
+}
+
+fn preferred_window_size(id: FloatingWindowId, node: &Node) -> Option<Vec2> {
+    let height = if id == FloatingWindowId::Vehicle && node.height == Val::Auto {
+        node.min_height
+    } else {
+        node.height
+    };
+    match (node.width, height) {
+        (Val::Px(w), Val::Px(h)) => Some(Vec2::new(w, h)),
+        _ => None,
+    }
+}
+
 #[must_use]
 fn resized_window_size(
     start_size: Vec2,
@@ -1493,10 +1523,7 @@ fn drag_floating_windows(
         if let (Val::Px(x), Val::Px(y)) = (node.left, node.top)
             && let Some(prefs) = prefs.as_deref_mut()
         {
-            let size = match (node.width, node.height) {
-                (Val::Px(w), Val::Px(h)) => Some(Vec2::new(w, h)),
-                _ => None,
-            };
+            let size = preferred_window_size(win.id, &node);
             prefs.set_window_layout_by_key(win.id.storage_key(), Vec2::new(x, y), size);
         }
         drag.window = None;
@@ -1564,15 +1591,11 @@ fn resize_floating_windows(
     };
     if !mouse.pressed(MouseButton::Left) {
         if let Ok((win, node)) = windows.get(entity)
-            && let (Val::Px(x), Val::Px(y), Val::Px(w), Val::Px(h)) =
-                (node.left, node.top, node.width, node.height)
+            && let (Val::Px(x), Val::Px(y)) = (node.left, node.top)
+            && let Some(size) = preferred_window_size(win.id, node)
             && let Some(prefs) = prefs.as_deref_mut()
         {
-            prefs.set_window_layout_by_key(
-                win.id.storage_key(),
-                Vec2::new(x, y),
-                Some(Vec2::new(w, h)),
-            );
+            prefs.set_window_layout_by_key(win.id.storage_key(), Vec2::new(x, y), Some(size));
         }
         resize.window = None;
         return;
@@ -1595,8 +1618,7 @@ fn resize_floating_windows(
         min_size,
         step,
     );
-    node.width = Val::Px(size.x);
-    node.height = Val::Px(size.y);
+    apply_window_size(win.id, &mut node, size);
 }
 
 /// Aplica posiciones/tamaños guardados una vez al entrar en partida (#243).
@@ -1617,8 +1639,7 @@ fn apply_saved_floating_window_positions(
             continue;
         };
         if let Some(size) = size {
-            node.width = Val::Px(size.x);
-            node.height = Val::Px(size.y);
+            apply_window_size(win.id, &mut node, size);
         }
         let size_for_clamp = match (node.width, node.height) {
             (Val::Px(w), Val::Px(h)) => Vec2::new(w, h),
@@ -1673,7 +1694,7 @@ fn update_window_chrome_buttons(
     title_parents: Query<&ChildOf, With<FloatingWindowTitleBar>>,
     mut windows: Query<(&FloatingWindow, &mut FloatingWindowChromeState, &mut Node)>,
     mut contents: Query<
-        (&FloatingWindowContent, &mut Visibility),
+        (&FloatingWindowContent, &ChildOf, &mut Visibility),
         Without<FloatingWindowResizeButton>,
     >,
     mut resize_buttons: Query<
@@ -1699,13 +1720,15 @@ fn update_window_chrome_buttons(
         };
         state.shaded = !state.shaded;
         if state.shaded {
-            state.unshaded_height = Some(window_node.height);
+            state.unshaded_height = Some((window_node.height, window_node.min_height));
             window_node.height = Val::Px(TITLE_BAR_H);
-        } else {
-            window_node.height = state.unshaded_height.take().unwrap_or(Val::Auto);
+            window_node.min_height = Val::Auto;
+        } else if let Some((height, minimum)) = state.unshaded_height.take() {
+            window_node.height = height;
+            window_node.min_height = minimum;
         }
-        for (content, mut visibility) in &mut contents {
-            if content.0 == window.id {
+        for (content, parent, mut visibility) in &mut contents {
+            if content.0 == window.id && parent.parent() == root_entity {
                 *visibility = if state.shaded {
                     Visibility::Hidden
                 } else {
@@ -2302,6 +2325,26 @@ mod tests {
         assert!(!bridge.shade);
         assert!(!bridge.sticky);
         assert!(bridge.resize);
+    }
+
+    #[test]
+    fn vehicle_frame_grows_with_controls_even_after_restoring_a_small_window() {
+        let mut node = Node::default();
+        let id = FloatingWindowId::Vehicle;
+        for size in [Vec2::new(250.0, 134.0), Vec2::new(360.0, 300.0)] {
+            apply_window_size(id, &mut node, size);
+            assert_eq!(node.height, Val::Auto);
+            assert_eq!(node.min_height, Val::Px(size.y));
+            assert_eq!(preferred_window_size(id, &node), Some(size));
+        }
+        let mut other = Node::default();
+        let size = Vec2::new(280.0, 200.0);
+        apply_window_size(FloatingWindowId::Station, &mut other, size);
+        assert_eq!(other.height, Val::Px(size.y));
+        assert_eq!(
+            preferred_window_size(FloatingWindowId::Station, &other),
+            Some(size)
+        );
     }
 
     #[test]

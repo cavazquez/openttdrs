@@ -206,6 +206,40 @@ for prueba in autorail platform; do
 done
 ```
 
+## Estado de Kale durante los gestos
+
+La partida original tiene 3.293 vehículos, 151 cabeceras de tren, 245
+estaciones y 1.750 vehículos con órdenes. Para verificar el estado al
+guardar, construir `sav_profile` en release y ejecutar
+
+```sh
+OPENTTDRS_PROFILE_ROUNDTRIP=1 target/release/sav_profile save/Kale_TitleGame.sav --ticks 420 --newgrf
+```
+
+El SAV de origen usa SLV 352 y referencias a las órdenes externas. El
+exportador debe reconstruir las listas modernas junto con los índices de
+cada vehículo. Conservar los bytes antiguos bajo la versión nueva perdía
+las órdenes. También debe conservar huecos entre identificadores de
+estación, destinos de depósito dinámicos y la identidad de cada unidad.
+La relectura tras 420 pasos conservó los recuentos y las secuencias de
+destinos y tipos de orden. Esta comprobación usa el lector del port.
+
+En el tren 138, el mineral de una orden de carga completa volvía al
+andén de origen. Se recupera la fase de carga y se conserva el mineral a
+bordo. La recogida directa de un camión en la mina sigue teniendo origen
+industrial. Al reconstruir la formación se utiliza el historial de las
+unidades, incluida la última recta antes de la curva. El tren pasa de
+(51, 6) a (86, 6) en 1.200 pasos. En ese intervalo, con y sin aplicar
+los catálogos locales, se conservaron los 3.293 vehículos. Se probaron
+también el cambio de vía con ruta incompleta, dos curvas paralelas junto
+a una señal y la entrada a depósito guardada a mitad de la maniobra.
+
+Quedan límites del modelo. Cuando la cabeza ya está dentro del depósito
+al abrir el SAV, la formación termina de entrar en una actualización.
+Este control comprueba la continuidad de los vehículos y de sus órdenes.
+No acredita la coincidencia de cada posición, velocidad ni tiempo de
+servicio con el original.
+
 ## Cómo preparar una comparación
 
 1. Usar la misma computadora, resolución, escala de interfaz, tema gráfico,

@@ -777,6 +777,19 @@ fn check_ship_needs_service(state: &mut crate::GameState, idx: usize) {
     vehicle.sync_order_destination_with_stations(&state.map, &state.stations);
 }
 
+/// El servicio automático sólo inserta una visita a un depósito concreto
+/// sin horario, refit ni espaciado. El destino dinámico del jugador no es
+/// una coordenada que pueda quedar invalidada al desaparecer un hangar.
+fn implicit_service_depot(vehicle: &crate::Vehicle) -> Option<crate::TileCoord> {
+    use crate::VehicleOrder;
+    let order = *vehicle.current_order_ref()?;
+    let VehicleOrder::Depot { depot, .. } = order else {
+        return None;
+    };
+    (depot != VehicleOrder::NEAREST_DEPOT && order == VehicleOrder::depot_pass_through(depot))
+        .then_some(depot)
+}
+
 /// Retira la orden de servicio automática si `OpenTTD` ya no encuentra un
 /// depósito propio alcanzable.
 ///
@@ -789,10 +802,7 @@ fn cancel_pending_implicit_service_order(state: &mut crate::GameState, idx: usiz
     let Some(vehicle) = state.vehicles.get(idx) else {
         return;
     };
-    if !matches!(
-        vehicle.current_order_ref(),
-        Some(crate::vehicle::order::VehicleOrder::Depot { stop: false, .. })
-    ) {
+    if implicit_service_depot(vehicle).is_none() {
         return;
     }
     let order_idx = vehicle.current_order;
@@ -931,14 +941,8 @@ fn check_aircraft_needs_service(state: &mut crate::GameState, idx: usize) {
 
     let stale_implicit_depot_order = state.vehicles.get(idx).is_some_and(|vehicle| {
         vehicle.kind == VehicleKind::Aircraft
-            && vehicle
-                .current_order_ref()
-                .is_some_and(|order| match order {
-                    VehicleOrder::Depot {
-                        depot, stop: false, ..
-                    } => !aircraft_service_hangar_is_valid(state, vehicle, *depot),
-                    _ => false,
-                })
+            && implicit_service_depot(vehicle)
+                .is_some_and(|depot| !aircraft_service_hangar_is_valid(state, vehicle, depot))
     });
     if stale_implicit_depot_order {
         // El `current_order` temporal nativo se convierte en `Dummy` cuando
@@ -1912,6 +1916,32 @@ mod tests {
         assert_eq!(state.vehicles[0].orders.len(), 2);
         assert_eq!(state.vehicles[0].dest, airport);
         assert!(state.vehicles[0].needs_servicing);
+    }
+
+    #[test]
+    fn missing_hangar_preserves_dynamic_and_unbunch_orders() {
+        use crate::VehicleOrder;
+        let mut state = crate::GameState::new(12, 12);
+        let pos = TileCoord::new(2, 2);
+        let mut aircraft = Vehicle::new(2149, VehicleKind::Aircraft, pos, pos);
+        aircraft.running = true;
+        state.vehicles.push(aircraft);
+        let nearest = VehicleOrder::depot_pass_through(VehicleOrder::NEAREST_DEPOT);
+        for order in [
+            nearest,
+            nearest.with_toggled_depot_unbunch().unwrap(),
+            VehicleOrder::depot_pass_through(pos)
+                .with_toggled_depot_unbunch()
+                .unwrap(),
+        ] {
+            let orders = vec![VehicleOrder::station(pos), order];
+            state.vehicles[0].orders.clone_from(&orders);
+            state.vehicles[0].current_order = 1;
+            check_aircraft_needs_service(&mut state, 0);
+            cancel_pending_implicit_service_order(&mut state, 0);
+            assert_eq!(state.vehicles[0].orders, orders);
+            assert_eq!(state.vehicles[0].current_order, 1);
+        }
     }
 
     #[test]

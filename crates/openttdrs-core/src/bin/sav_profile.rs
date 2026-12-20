@@ -354,6 +354,73 @@ fn print_tick_timings(label: &str, timings: TickPhaseTimings) {
     print_phase("TOTAL", timings.total_ns, timings.total_ns);
 }
 
+fn check_snapshot(state: &GameState) -> Result<(), String> {
+    if std::env::var_os("OPENTTDRS_PROFILE_ROUNDTRIP").is_some() {
+        let bytes = sav::save_to_bytes(state).map_err(|error| error.to_string())?;
+        let copy = GameState::from_sav_game(sav::load(&bytes).map_err(|error| error.to_string())?);
+        let order_routes = |s: &GameState| {
+            let mut counts: Vec<_> = s
+                .vehicles
+                .iter()
+                .filter(|v| !v.orders.is_empty())
+                .map(|v| {
+                    let route = v
+                        .orders
+                        .iter()
+                        .map(|order| {
+                            let tile = order.destination();
+                            (order.is_station_like(), tile.x, tile.y)
+                        })
+                        .collect::<Vec<_>>();
+                    (v.owner.0, v.kind as u8, v.unit_number, route)
+                })
+                .collect();
+            counts.sort_unstable();
+            counts
+        };
+        let expected = order_routes(state);
+        let actual = order_routes(&copy);
+        if actual != expected {
+            return Err(format!(
+                "Order lists: {} -> {} vehicles, first difference {:?}",
+                expected.len(),
+                actual.len(),
+                expected.iter().zip(&actual).find(|(a, b)| a != b)
+            ));
+        }
+        println!("Order lists: {} vehicles", actual.len());
+        let station_ids = |s: &GameState| {
+            let mut ids: Vec<_> = s
+                .stations
+                .iter()
+                .filter_map(|st| st.ottd_station_id)
+                .collect();
+            ids.sort_unstable();
+            ids
+        };
+        if station_ids(state) != station_ids(&copy) {
+            return Err("Station identifiers changed after loading the snapshot".into());
+        }
+        if copy.vehicles.len() != state.vehicles.len()
+            || copy.stations.len() != state.stations.len()
+            || copy.map.dimensions() != state.map.dimensions()
+        {
+            return Err(format!(
+                "Roundtrip: {} vehicles and {} stations",
+                copy.vehicles.len(),
+                copy.stations.len()
+            ));
+        }
+        println!(
+            "Roundtrip: {} bytes, {} vehicles and {} stations",
+            bytes.len(),
+            copy.vehicles.len(),
+            copy.stations.len()
+        );
+    }
+    Ok(())
+}
+
 fn run(args: &Args) -> Result<(), String> {
     let read_start = Instant::now();
     let raw = std::fs::read(&args.save)
@@ -477,7 +544,7 @@ fn run(args: &Args) -> Result<(), String> {
     );
 
     if args.ticks == 0 {
-        return Ok(());
+        return check_snapshot(&state);
     }
 
     let mut aggregate = TickPhaseTimings::default();
@@ -496,6 +563,7 @@ fn run(args: &Args) -> Result<(), String> {
         }
     }
 
+    check_snapshot(&state)?;
     print_tick_timings("primer tick", first.unwrap_or_default());
     print_tick_timings(
         &format!("media de {} ticks", args.ticks),

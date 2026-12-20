@@ -229,10 +229,8 @@ fn project_behind_unit(
         return *from;
     }
     if back_pixels <= start_pixel {
-        let (enter, exit) = from.history_index.map_or_else(
-            || route.directions_at(from.pose.tile),
-            |index| route_directions_at_history(route, index),
-        );
+        // La ruta ya está resuelta, incluso para los tramos extrapolados.
+        let (enter, exit) = (from.pose.direction, from.pose.curve_prev_direction);
         return ProjectionPosition {
             pose: TrainUnitPose {
                 tile: from.pose.tile,
@@ -258,8 +256,19 @@ fn project_behind_unit(
         let Some(tile) = route.history_tile(history) else {
             // Keep the existing synthetic straight fallback when history is absent.
             let extra = usize::from((into - 1) / 16);
-            let tile = fallback_tile(route.pos, head.direction, history + extra + 1);
-            let (enter, exit) = route.directions_at(tile);
+            // El tramo sintético continúa desde la última tesela conocida.
+            // Guardar también el índice virtual para no apilar cada pareja
+            // posterior de vagones en la primera tesela sin historial.
+            let known = route.path_index + head.rail_tile_history.len();
+            let last = known
+                .checked_sub(1)
+                .and_then(|i| route.history_tile(i))
+                .unwrap_or(route.pos);
+            let enter = known
+                .checked_sub(1)
+                .map_or(head.direction, |i| route_directions_at_history(route, i).0);
+            let tile = fallback_tile(last, enter, history + extra + 1 - known);
+            let exit = enter;
             return ProjectionPosition {
                 pose: TrainUnitPose {
                     tile,
@@ -267,7 +276,7 @@ fn project_behind_unit(
                     direction: enter,
                     curve_prev_direction: exit,
                 },
-                history_index: None,
+                history_index: Some(history + extra),
             };
         };
         let (enter, exit) = route_directions_at_history(route, history);
@@ -343,11 +352,12 @@ fn route_directions_at_history(
         1 => Some(route.pos),
         _ => route.history_tile(index - 2),
     };
-    let enter = route
-        .history_tile(index + 1)
-        .map_or(head.direction, |older| {
-            crate::vehicle::direction_for_path_step(older, tile, Some(newer), head.direction)
-        });
+    let enter = route.history_tile(index + 1).map_or_else(
+        // Sigue la última recta conocida. Si la cabeza está doblando,
+        // su rumbo actual puede corresponder a la vía contigua.
+        || crate::vehicle::direction_for_path_step(tile, newer, None, head.direction),
+        |older| crate::vehicle::direction_for_path_step(older, tile, Some(newer), head.direction),
+    );
     let exit = crate::vehicle::direction_for_path_step(tile, newer, after_newer, enter);
     (enter, exit)
 }
@@ -358,11 +368,11 @@ fn fallback_tile(from: TileCoord, direction: VehicleDirection, steps: usize) -> 
     // Offset de tesela en sentido contrario al avance (`_tileoffs_by_dir` invertido).
     let (dx, dy) = match direction {
         DIR_E => (1, 1),
-        DIR_SE => (0, 1),
+        DIR_SE => (0, -1),
         DIR_S => (-1, 1),
         DIR_SW => (-1, 0),
         DIR_W => (-1, -1),
-        DIR_NW => (0, -1),
+        DIR_NW => (0, 1),
         DIR_N => (1, -1),
         // `DIR_NE` y fallback: detrás = +X.
         _ => (1, 0),
@@ -410,6 +420,42 @@ mod tests {
         let poses = consist_unit_poses(&[head, wagon], 1);
         assert_eq!(poses[1].tile, TileCoord::new(47, 37));
         assert_eq!(poses[1].rail_pixel, 13);
+    }
+
+    #[test]
+    fn missing_history_continues_behind_each_pair_of_wagons() {
+        for (direction, dx, dy) in [
+            (DIR_NE, 1, 0),
+            (DIR_SW, -1, 0),
+            (DIR_SE, 0, -1),
+            (DIR_NW, 0, 1),
+        ] {
+            let mut vehicles: Vec<_> = (0..12).map(|i| unit(i, TileCoord::new(20, 20))).collect();
+            vehicles[0].direction = direction;
+            vehicles[0].curve_prev_direction = direction;
+            vehicles[0].rail_pixel = 12;
+            let slots: Vec<_> = (0..12).collect();
+            let poses = consist_unit_poses_indexed(&vehicles, &slots);
+            for (pair, units) in (0..6).zip(poses.as_chunks::<2>().0) {
+                let tile = TileCoord::new(20 + pair * dx, 20 + pair * dy);
+                assert_eq!((units[0].tile, units[0].rail_pixel), (tile, 12));
+                assert_eq!((units[1].tile, units[1].rail_pixel), (tile, 4));
+            }
+        }
+    }
+
+    #[test]
+    fn rear_stays_on_its_track_when_head_turns_at_end_of_short_history() {
+        let mut vehicles: Vec<_> = (0..12).map(|i| unit(i, TileCoord::new(58, 6))).collect();
+        vehicles[0].direction = DIR_S;
+        vehicles[0].path.push_back(TileCoord::new(58, 7));
+        vehicles[0].rail_tile_history =
+            VecDeque::from([TileCoord::new(57, 6), TileCoord::new(56, 6)]);
+        let slots: Vec<_> = (0..12).collect();
+        let poses = consist_unit_poses_indexed(&vehicles, &slots);
+        assert!(poses.iter().all(|p| p.tile.y == 6));
+        assert_eq!(poses[11].tile, TileCoord::new(52, 6));
+        assert_eq!(poses[11].direction, DIR_SW);
     }
 
     #[test]

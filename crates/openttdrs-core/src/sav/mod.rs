@@ -244,7 +244,7 @@ pub enum SavError {
     BadFormat(String),
     /// Error de E/S al escribir el archivo.
     Io(String),
-    /// Valor fuera del rango permitido para codificación gamma.
+    /// Valor fuera del rango del campo al guardar.
     ValueOutOfRange { field: &'static str, value: u32 },
     /// Payload descomprimido excede el límite de seguridad.
     DecompressedSizeExceeded { actual: u64, limit: u64 },
@@ -265,10 +265,7 @@ impl std::fmt::Display for SavError {
             Self::BadFormat(s) => write!(f, "formato inválido: {s}"),
             Self::Io(s) => write!(f, "error de E/S: {s}"),
             Self::ValueOutOfRange { field, value } => {
-                write!(
-                    f,
-                    "valor fuera de rango para gamma en campo '{field}': {value} >= 2^14"
-                )
+                write!(f, "valor fuera de rango para el campo '{field}': {value}")
             }
             Self::DecompressedSizeExceeded { actual, limit } => {
                 write!(
@@ -1397,8 +1394,13 @@ impl GameState {
         let linkgraph_jobs = std::mem::take(&mut sav.linkgraph_jobs);
         let linkgraph_schedule = std::mem::take(&mut sav.linkgraph_schedule);
         let dept_raw_chunk = sav.dept_raw_chunk.take();
-        let vehs_raw_chunk = sav.vehs_raw_chunk.take();
-        let ordl_raw_chunk = sav.ordl_raw_chunk.take();
+        // Antes de SLV 354, ORDL.first apunta a ORDR. El exportador escribe
+        // órdenes inline y renumera las listas y sus referencias VEHS juntas.
+        // Reutilizar cualquiera de las dos tablas legacy pierde las órdenes
+        // o las asigna a otro vehículo aun si la semántica no cambió.
+        let inline_orders = sav.version >= orders::SLV_ORDERS_OWNED_BY_ORDERLIST;
+        let vehs_raw_chunk = sav.vehs_raw_chunk.take().filter(|_| inline_orders);
+        let ordl_raw_chunk = sav.ordl_raw_chunk.take().filter(|_| inline_orders);
         let stnn_raw_chunk = sav.stnn_raw_chunk.take();
         let city_raw_chunk = sav.city_raw_chunk.take();
         let indy_raw_chunk = sav.indy_raw_chunk.take();
@@ -2335,6 +2337,13 @@ impl GameState {
                 vehicle.train_crash_anim_pos = v.train_crash_anim_pos;
                 vehicle.force_proceed = v.train_force_proceed != 0;
                 vehicle.train_track = v.train_track;
+                // La máscara reservada para Track::Depot indica que la
+                // unidad todavía no recibió autorización para salir.
+                if v.train_track == 1 << 7
+                    && state.map.get_kind(vehicle.pos) == Some(crate::TileKind::RailDepot)
+                {
+                    vehicle.depot_leave_cleared = false;
+                }
                 vehicle.train_flags = v.train_flags;
                 vehicle.train_gv_flags = v.train_gv_flags;
                 vehicle.wait_counter = u32::from(v.train_wait_counter);
@@ -2391,6 +2400,19 @@ impl GameState {
             vehicle.progress = v.progress;
             if kind == VehicleKind::Train {
                 vehicle.rail_pixel = rail_pixel_from_openttd_pos(v.x_pos, v.y_pos, v.direction);
+                // Una cabecera guardada en OT_LOADING ya llegó a la estación.
+                // No arrancar hacia la misma parada antes de terminar la visita.
+                if v.current_order_state.order_type & 0x0f == 3
+                    && vehicle.running
+                    && vehicle.cur_speed == 0
+                    && vehicle
+                        .current_order_ref()
+                        .is_some_and(|o| o.is_station_like())
+                    && vehicle.last_station_visited
+                        == vehicle.current_order_ref().map(|o| o.destination())
+                {
+                    vehicle.awaiting_load_window = true;
+                }
             }
             state.vehicles.push(vehicle);
         }
@@ -2527,6 +2549,28 @@ impl GameState {
             .map(|vehicle| vehicle.id)
             .collect();
         for head in train_heads {
+            // VEHS aporta las posiciones de las unidades en orden de marcha.
+            // Recuperar el tramo recorrido antes de proyectar los vagones.
+            // Dentro de un túnel la tesela es la boca y no el píxel ocupado.
+            let Some(&head_slot) = slots_by_sav_id.get(&head) else {
+                continue;
+            };
+            let mut slot = head_slot;
+            let mut previous = state.vehicles[head_slot].pos;
+            for _ in 0..256 {
+                let Some(&next) = state.vehicles[slot]
+                    .next_unit
+                    .and_then(|id| slots_by_sav_id.get(&id))
+                else {
+                    break;
+                };
+                slot = next;
+                let pos = state.vehicles[slot].pos;
+                if pos != previous {
+                    state.vehicles[head_slot].rail_tile_history.push_back(pos);
+                    previous = pos;
+                }
+            }
             crate::train_consist::consist_changed_with_map_and_catalog_and_cargo_with_freight_multiplier_and_wagon_speed_limits(
                 &mut state.vehicles,
                 head,

@@ -53,10 +53,10 @@ pub(super) fn table_chunk(
     let mut out = Vec::new();
     out.extend_from_slice(&name);
     out.push(CH_TABLE);
-    write_gamma(header.len() as u32 + 1, &mut out)?;
+    write_gamma(header.len() + 1, &mut out)?;
     out.extend_from_slice(&header);
     for rec in records {
-        write_gamma(rec.len() as u32 + 1, &mut out)?;
+        write_gamma(rec.len() + 1, &mut out)?;
         out.extend_from_slice(rec);
     }
     write_gamma(0, &mut out)?;
@@ -77,10 +77,10 @@ pub(super) fn raw_table_chunk(
     let mut out = Vec::new();
     out.extend_from_slice(&name);
     out.push(ch_type);
-    write_gamma(header.len() as u32 + 1, &mut out)?;
+    write_gamma(header.len() + 1, &mut out)?;
     out.extend_from_slice(header);
     for rec in records {
-        write_gamma(rec.len() as u32 + 1, &mut out)?;
+        write_gamma(rec.len() + 1, &mut out)?;
         out.extend_from_slice(rec);
     }
     write_gamma(0, &mut out)?;

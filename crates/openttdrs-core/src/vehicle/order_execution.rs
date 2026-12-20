@@ -194,12 +194,13 @@ impl super::model::Vehicle {
                 true
             }
             crate::vehicle::order::VehicleOrder::Depot {
-                stop: false,
+                stop,
+                depot,
                 unbunch,
                 ..
             } => {
                 // Servicio opcional: saltar si no hace falta.
-                if !unbunch && !self.needs_servicing {
+                if !stop && !unbunch && !self.needs_servicing {
                     self.increment_real_order_index();
                     return self.update_order_dest_with_stations_impl(
                         map,
@@ -208,13 +209,12 @@ impl super::model::Vehicle {
                         depot_index,
                     );
                 }
-                self.apply_order_destination_with_stations(map, stations, order);
-                true
-            }
-            crate::vehicle::order::VehicleOrder::Depot {
-                depot, stop: true, ..
-            } => {
-                // Depósito concreto; si no existe en mapa, buscar el más cercano.
+                if !stop && depot != crate::VehicleOrder::NEAREST_DEPOT {
+                    self.apply_order_destination_with_stations(map, stations, order);
+                    return true;
+                }
+                // La orden dinámica resuelve el destino al ejecutarse. Una
+                // parada fija también busca alternativa si el depósito desapareció.
                 if map.get(depot).is_none()
                     || !matches!(
                         map.get_kind(depot),
@@ -582,6 +582,25 @@ mod tests {
     use crate::map::{Map, TileKind};
     use crate::vehicle::order::OrderConditionKind;
     use crate::{Command, GameState, TileCoord, Vehicle, VehicleKind, VehicleOrder, apply_command};
+
+    #[test]
+    fn unbunch_resolves_the_nearest_depot_without_overwriting_the_order() {
+        let map = depot_map();
+        let mut v = Vehicle::new(
+            27,
+            VehicleKind::Bus,
+            TileCoord::new(3, 3),
+            TileCoord::new(5, 5),
+        );
+        let mut order = VehicleOrder::depot_pass_through(VehicleOrder::NEAREST_DEPOT);
+        if let VehicleOrder::Depot { unbunch, .. } = &mut order {
+            *unbunch = true;
+        }
+        v.orders = vec![order];
+        v.sync_order_destination(&map);
+        assert_eq!(v.dest, TileCoord::new(3, 2));
+        assert_eq!(v.orders, vec![order]);
+    }
 
     #[test]
     fn unbunch_depot_is_visited_even_without_a_service_due() {

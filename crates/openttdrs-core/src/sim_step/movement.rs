@@ -255,6 +255,7 @@ pub(super) fn move_vehicles(state: &mut GameState) {
     for vehicle in &mut state.vehicles {
         if vehicle.kind == VehicleKind::Train && vehicle.is_consist_head() {
             vehicle.train_tile_entered_this_tick = false;
+            vehicle.train_moved_this_tick = false;
         }
     }
     let mut road_traffic = crate::road_movement::RoadTrafficIndex::default();
@@ -430,6 +431,21 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 state.vehicles[i].train_station_departure_hold = false;
                 continue;
             }
+        }
+        // Sin una ruta completa el controlador sigue la pista física. Dar
+        // ese mismo paso a señales, PBS y tráfico antes de mover la cabeza.
+        // En un extremo no hay paso y el controlador puede invertir el tren.
+        let head = &mut state.vehicles[i];
+        if head.kind == VehicleKind::Train
+            && head.running
+            && head.no_network_route_to_order
+            && head.path.is_empty()
+            && head.pos != head.dest
+            && !head.awaiting_load_window
+            && !head.cargo_transfer_active()
+            && let Some(next) = head.train_next_tile_without_path(&state.map)
+        {
+            head.path.push_back(next);
         }
         let blocked = {
             let vehicles = &state.vehicles;

@@ -76,20 +76,12 @@ pub fn choose_cargo_action(
     ) {
         return CargoUnloadAction::Transfer;
     }
-    if packet.cargo.is_town_cargo() && packet.first_station == Some(at) {
-        return CargoUnloadAction::Keep;
-    }
     match packet.next_hop {
-        None => {
-            // OpenTTD: Deliver solo si accepted && first != current.
-            // Freight sin hop (ruta Manual / industria→estación) se entrega o
-            // reinserta aunque `first_station` sea esta misma estación.
-            if !accepted || (packet.cargo.is_town_cargo() && packet.first_station == Some(at)) {
-                CargoUnloadAction::Keep
-            } else {
-                CargoUnloadAction::Deliver
-            }
-        }
+        // VehicleCargoList::ChooseAction aplica el origen también al flete.
+        // Una industria que acepta el producto en el área de la parada no
+        // convierte el embarque en una entrega en esa misma estación.
+        None if accepted && packet.first_station != Some(at) => CargoUnloadAction::Deliver,
+        None => CargoUnloadAction::Keep,
         Some(hop) if hop == at => CargoUnloadAction::Deliver,
         Some(hop) if next_stations.contains(&hop) => CargoUnloadAction::Keep,
         Some(_) => CargoUnloadAction::Transfer,

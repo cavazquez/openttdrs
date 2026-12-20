@@ -500,6 +500,9 @@ pub struct Vehicle {
     /// `CheckNextTrainTile` sólo extiende PBS en ese borde o por backoff.
     #[serde(skip, default)]
     pub(crate) train_tile_entered_this_tick: bool,
+    /// El controlador avanzó al menos un píxel físico en alguna de las dos pasadas.
+    #[serde(skip, default)]
+    pub(crate) train_moved_this_tick: bool,
     /// Ignorar señal roja en el próximo paso de simulación (trenes).
     #[serde(default)]
     pub force_proceed: bool,
@@ -932,6 +935,7 @@ impl Vehicle {
             train_station_departure_hold: false,
             train_station_arrival_target: None,
             train_tile_entered_this_tick: false,
+            train_moved_this_tick: false,
             force_proceed: false,
             wait_counter: 0,
             depot_leave_cleared: true,

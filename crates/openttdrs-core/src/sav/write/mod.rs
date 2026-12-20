@@ -93,8 +93,58 @@ pub fn save_to_bytes(state: &GameState) -> Result<Vec<u8>, SavError> {
 
 /// Serializa a bytes con contenedor explícito.
 pub fn save_to_bytes_with(state: &GameState, container: SavContainer) -> Result<Vec<u8>, SavError> {
-    let payload = build_chunk_stream(state)?;
+    let normalized = station_pool_for_export(state)?;
+    let payload = build_chunk_stream(normalized.as_ref().unwrap_or(state))?;
     wrap_container(&payload, EXPORT_SAVE_VERSION, container)
+}
+
+/// STNN, MAP2, CAPA y ORDL deben referirse al mismo pool. Reservar primero
+/// las identidades originales. Una estación local sin ID puede ocupar el
+/// índice de una estación importada, incluso en una partida de demostración.
+fn station_pool_for_export(state: &GameState) -> Result<Option<GameState>, SavError> {
+    use std::collections::HashSet;
+    let mut used = HashSet::new();
+    for id in state.stations.iter().filter_map(|st| st.ottd_station_id) {
+        if id >= u32::from(u16::MAX) || !used.insert(id) {
+            return Err(SavError::BadFormat(format!(
+                "StationID inválido o duplicado: {id}"
+            )));
+        }
+    }
+    let mut next = 0_u32;
+    let mut copy = None;
+    for (idx, st) in state.stations.iter().enumerate() {
+        if st.ottd_station_id.is_some() {
+            continue;
+        }
+        let dense = u32::try_from(idx)
+            .map_err(|_| SavError::BadFormat("StationID fuera del pool".into()))?;
+        if dense < u32::from(u16::MAX) && used.insert(dense) {
+            continue;
+        }
+        while used.contains(&next) {
+            next += 1;
+        }
+        let id = u16::try_from(next)
+            .ok()
+            .filter(|id| *id != u16::MAX)
+            .ok_or_else(|| SavError::BadFormat("Pool de estaciones agotado".into()))?;
+        used.insert(next);
+        let normalized = copy.get_or_insert_with(|| state.clone());
+        normalized.stations[idx].ottd_station_id = Some(next);
+        for &pos in std::iter::once(&st.pos)
+            .chain(&st.joined_tiles)
+            .chain(&st.airport_tiles)
+        {
+            if matches!(
+                normalized.map.get_kind(pos),
+                Some(crate::TileKind::Station | crate::TileKind::Airport)
+            ) {
+                let _ = normalized.map.set_m2_u16(pos, id);
+            }
+        }
+    }
+    Ok(copy)
 }
 
 /// Serializa las filas semánticas de las tablas reconstruidas.
@@ -178,7 +228,8 @@ pub const REQUIRED_EXPORT_CHUNKS: &[&str] = &[
 ///
 /// Fallo al construir el stream (mapa vacío, etc.).
 pub fn exported_chunk_names(state: &GameState) -> Result<Vec<String>, SavError> {
-    let payload = build_chunk_stream(state)?;
+    let normalized = station_pool_for_export(state)?;
+    let payload = build_chunk_stream(normalized.as_ref().unwrap_or(state))?;
     Ok(scan_chunk_names(&payload))
 }
 
@@ -1048,6 +1099,56 @@ mod tests {
             body.windows(encoded.len()).any(|window| window == encoded),
             "header no contiene {field_name} con tipo {field_type:#04x}"
         );
+    }
+
+    #[test]
+    fn new_station_does_not_shadow_an_imported_station_id() {
+        let mut state = tiny_state();
+        let a = TileCoord::new(24, 16);
+        let b = TileCoord::new(43, 9);
+        state.map.set_kind(a, crate::TileKind::Road).expect("road");
+        let mut bus = Vehicle::new(27, VehicleKind::Bus, a, b);
+        bus.orders = vec![VehicleOrder::station(a), VehicleOrder::station(b)];
+        state.vehicles = vec![bus];
+        state.stations = vec![
+            Station::new_with_kind(a, StopKind::BusStop),
+            Station::new_with_kind(b, StopKind::BusStop),
+        ];
+        state.stations[0].ottd_station_id = Some(1);
+        let raw = save_to_bytes_with(&state, SavContainer::Ottn).expect("save");
+        let loaded = GameState::from_sav_game(sav::load(&raw).expect("load"));
+        assert_eq!(loaded.stations.len(), 2);
+        assert_eq!(loaded.stations[1].pos, a);
+        assert_eq!(loaded.stations[0].pos, b);
+        assert_eq!(loaded.vehicles[0].orders, state.vehicles[0].orders);
+        assert!(state.stations[1].ottd_station_id.is_none());
+    }
+
+    #[test]
+    fn station_pool_holes_survive_changes_to_the_station_and_its_orders() {
+        let mut state = tiny_state();
+        let a = TileCoord::new(24, 16);
+        let b = TileCoord::new(43, 9);
+        state.map.set_kind(a, crate::TileKind::Road).expect("road");
+        let mut bus = Vehicle::new(27, VehicleKind::Bus, a, b);
+        bus.orders = vec![VehicleOrder::station(a), VehicleOrder::station(b)];
+        state.vehicles = vec![bus];
+        state.stations = vec![
+            Station::new_with_kind(a, StopKind::BusStop),
+            Station::new_with_kind(b, StopKind::BusStop),
+        ];
+        state.stations[0].ottd_station_id = Some(15);
+        state.stations[1].ottd_station_id = Some(18);
+        for _ in 0..2 {
+            let bytes = save_to_bytes_with(&state, SavContainer::Ottn).expect("save");
+            let loaded = GameState::from_sav_game(sav::load(&bytes).expect("load"));
+            assert_eq!(loaded.stations.len(), 2);
+            assert_eq!(loaded.stations[0].ottd_station_id, Some(15));
+            assert_eq!(loaded.stations[1].ottd_station_id, Some(18));
+            assert_eq!(loaded.vehicles[0].orders, state.vehicles[0].orders);
+            state = loaded;
+            state.stations[0].name = Some("Estación de prueba".to_owned());
+        }
     }
 
     #[test]

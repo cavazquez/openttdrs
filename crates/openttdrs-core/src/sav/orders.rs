@@ -19,7 +19,7 @@ pub(crate) use super::orders_codec::{OTTD_TRAVEL_TIMETABLED, OTTD_WAIT_TIMETABLE
 /// `SLV_105` — listas de órdenes como pool `OrderList` (`ORDL`).
 pub(crate) const SLV_105: u16 = 105;
 /// `SLV_ORDERS_OWNED_BY_ORDERLIST` — órdenes inline en `ORDL`.
-const SLV_ORDERS_OWNED_BY_ORDERLIST: u16 = 354;
+pub(super) const SLV_ORDERS_OWNED_BY_ORDERLIST: u16 = 354;
 
 #[derive(Debug, Clone, Copy)]
 struct OrdrEntry {

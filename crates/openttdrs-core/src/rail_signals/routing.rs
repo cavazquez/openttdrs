@@ -514,19 +514,33 @@ pub fn train_blocked_by_traffic_indexed(
     // Colisión con huella multi-tesela de otro consist.
     let self_tiles = consist_occupied_tiles_indexed(vehicles, fleet, self_id);
     for other in &foreign_heads {
-        let other_tiles = consist_occupied_tiles_indexed(vehicles, fleet, other.id);
-        if other_tiles.contains(&next) {
-            return true;
-        }
-        // Varios trenes pueden compartir un depósito (OpenTTD); el solape de
-        // huella solo bloquea fuera de teselas `RailDepot`.
-        let footprint_conflict = self_tiles.iter().any(|t| {
-            other_tiles.contains(t)
-                && *t != vehicle.pos
-                && map.get_kind(*t) != Some(crate::map::TileKind::RailDepot)
-        });
-        if footprint_conflict {
-            return true;
+        // Sólo guardar la topología. Las coordenadas se consultan en vivo:
+        // un tren anterior puede haberse movido durante este mismo tick.
+        let conflict = |tile: TileCoord| {
+            tile == next
+                || (tile != vehicle.pos
+                    && self_tiles.contains(&tile)
+                    && map.get_kind(tile) != Some(crate::map::TileKind::RailDepot))
+        };
+        if let Some(slots) = fleet.multi_unit_slots(other.id) {
+            if slots.iter().any(|&slot| conflict(vehicles[slot].pos)) {
+                return true;
+            }
+        } else if let Some(slot) = fleet.slot(other.id) {
+            let head = &vehicles[slot];
+            let span = u32::from(head.cached_total_length)
+                .div_ceil(u32::from(crate::train_consist::TILE_FRACTIONS))
+                .max(1) as usize;
+            if (!fleet.consist(other.id).is_empty() && conflict(head.pos))
+                || head
+                    .rail_tile_history
+                    .iter()
+                    .take(span - 1)
+                    .copied()
+                    .any(conflict)
+            {
+                return true;
+            }
         }
     }
 

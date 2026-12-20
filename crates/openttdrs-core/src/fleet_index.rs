@@ -1,7 +1,7 @@
 //! Índices efímeros de flota y terminales.
 //!
 //! No forman parte del estado serializado: se reconstruyen después de cargar y
-//! al comenzar cada tick. El recorrido de un consist usa `next_unit` con lookup
+//! al cambiar la composición de la flota o de las estaciones. El recorrido de un consist usa `next_unit` con lookup
 //! O(1), evitando el `iter().find` por eslabón.
 
 use ahash::{AHashMap, AHashSet};
@@ -18,15 +18,36 @@ pub struct FleetIndex {
     slots: AHashMap<u32, usize>,
     heads: AHashMap<u32, u32>,
     consists: AHashMap<u32, Vec<u32>>,
+    consist_slots: AHashMap<u32, Vec<usize>>,
     rebuilds: u64,
     has_duplicate_ids: bool,
+    topology: Vec<(u32, Option<u32>, Option<u32>)>,
 }
 
 impl FleetIndex {
+    /// El movimiento no cambia los índices. Usar la secuencia exacta de
+    /// IDs y enlaces también detecta reordenamientos y cadenas incompletas.
+    pub fn ensure_current(&mut self, vehicles: &[Vehicle]) {
+        if self.rebuilds == 0
+            || self.topology.len() != vehicles.len()
+            || self
+                .topology
+                .iter()
+                .zip(vehicles)
+                .any(|(&previous, v)| previous != (v.id, v.prev_unit, v.next_unit))
+        {
+            self.rebuild(vehicles);
+        }
+    }
+
     pub fn rebuild(&mut self, vehicles: &[Vehicle]) {
+        self.topology.clear();
+        self.topology
+            .extend(vehicles.iter().map(|v| (v.id, v.prev_unit, v.next_unit)));
         self.slots.clear();
         self.heads.clear();
         self.consists.clear();
+        self.consist_slots.clear();
         self.has_duplicate_ids = false;
         self.slots.reserve(vehicles.len());
         self.heads.reserve(vehicles.len());
@@ -62,6 +83,10 @@ impl FleetIndex {
                 .and_then(|vehicle| vehicle.next_unit);
         }
         if !ids.is_empty() {
+            if ids.len() > 1 {
+                let slots = ids.iter().filter_map(|id| self.slot(*id)).collect();
+                self.consist_slots.insert(head, slots);
+            }
             self.consists.insert(head, ids);
         }
     }
@@ -92,6 +117,11 @@ impl FleetIndex {
     #[must_use]
     pub fn head_id(&self, vehicle_id: u32) -> Option<u32> {
         self.heads.get(&vehicle_id).copied()
+    }
+
+    #[must_use]
+    pub(crate) fn multi_unit_slots(&self, head_id: u32) -> Option<&[usize]> {
+        self.consist_slots.get(&head_id).map(Vec::as_slice)
     }
 
     #[must_use]
@@ -389,6 +419,36 @@ mod tests {
         assert!(index.has_duplicate_ids());
         assert_eq!(index.slot(7), Some(2));
         assert_eq!(index.lookup_slot(&vehicles, 7), Some(0));
+    }
+
+    #[test]
+    fn movement_keeps_the_index_but_coupling_reordering_and_deletion_refresh_it() {
+        let pos = TileCoord::new(1, 1);
+        let mut vehicles = vec![
+            Vehicle::new(90, VehicleKind::Train, pos, pos),
+            Vehicle::new(7, VehicleKind::Train, pos, pos),
+        ];
+        let mut index = FleetIndex::default();
+        index.ensure_current(&vehicles);
+        vehicles[0].pos.x += 1;
+        index.ensure_current(&vehicles);
+        assert_eq!(index.rebuilds(), 1);
+        vehicles[0].next_unit = Some(7);
+        vehicles[1].prev_unit = Some(90);
+        index.ensure_current(&vehicles);
+        assert_eq!(index.consist(90), &[90, 7]);
+        vehicles.swap(0, 1);
+        index.ensure_current(&vehicles);
+        assert_eq!(index.slot(7), Some(0));
+        vehicles.remove(0);
+        vehicles[0].next_unit = None;
+        index.ensure_current(&vehicles);
+        assert_eq!(index.slot(7), None);
+        assert_eq!(index.rebuilds(), 4);
+        vehicles[0].id = 25;
+        index.ensure_current(&vehicles);
+        assert_eq!(index.slot(90), None);
+        assert_eq!(index.slot(25), Some(0));
     }
 
     #[test]

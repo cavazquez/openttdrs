@@ -233,7 +233,11 @@ fn road_tile_ok(state: &GameState, pos: TileCoord) -> bool {
     let Some(tile) = state.map.get(pos) else {
         return false;
     };
-    matches!(tile.kind, TileKind::Road | TileKind::RoadDepot)
+    matches!(
+        tile.kind,
+        TileKind::Road | TileKind::RoadDepot | TileKind::RoadTunnel | TileKind::RoadBridge
+    ) || (tile.kind == TileKind::Station
+        && matches!(crate::station::station_type_from_m6(tile.m6), 2 | 3 | 8))
 }
 
 fn water_tile_ok(state: &GameState, pos: TileCoord) -> bool {
@@ -241,6 +245,8 @@ fn water_tile_ok(state: &GameState, pos: TileCoord) -> bool {
         return false;
     };
     matches!(tile.kind, TileKind::Water | TileKind::ShipDepot)
+        || crate::ship_movement::is_water_network_tile_at(&state.map, pos)
+        || (tile.is_tunnel_bridge_tile() && (tile.m5 >> 2) & 3 == 2)
 }
 
 /// `EngineID` vanilla `OpenTTD` desde el catálogo Rust (inverso de `vanilla_train_engine_id`).
@@ -1790,6 +1796,32 @@ mod tests {
         state.vehicles = vec![train, bus];
         let (_, vehs) = ordl_and_vehs_records(&state, 64).unwrap();
         assert_eq!(vehs.len(), 2, "tren + bus");
+    }
+
+    #[test]
+    fn moving_fleet_survives_stops_bridges_tunnels_and_buoys() {
+        let mut state = GameState::new(64, 64);
+        for (id, (kind, station_type, vehicle_kind)) in [
+            (TileKind::RoadBridge, 0, VehicleKind::Bus),
+            (TileKind::RoadTunnel, 0, VehicleKind::Truck),
+            (TileKind::Station, 3, VehicleKind::Bus),
+            (TileKind::Station, 2, VehicleKind::Truck),
+            (TileKind::Station, 6, VehicleKind::Ship),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let pos = TileCoord::new(4 + i32::try_from(id).unwrap(), 5);
+            let mut tile = state.map.get(pos).unwrap();
+            tile.kind = kind;
+            tile.m6 = station_type << 3;
+            state.map.set_tile(pos, tile).unwrap();
+            state
+                .vehicles
+                .push(Vehicle::new(id as u32, vehicle_kind, pos, pos));
+        }
+        let (_, vehs) = ordl_and_vehs_records(&state, 64).unwrap();
+        assert_eq!(vehs.len(), state.vehicles.len());
     }
 
     #[test]

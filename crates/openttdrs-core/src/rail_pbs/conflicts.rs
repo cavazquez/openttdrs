@@ -351,9 +351,8 @@ pub fn pbs_exit_has_complete_reservation(
     vehicles: &[Vehicle],
     signal_tile: TileCoord,
     exit_dir: u8,
-    block: &[TileCoord],
+    _block: &[TileCoord],
 ) -> bool {
-    let block_set: HashSet<TileCoord> = block.iter().copied().collect();
     let (dx, dy) = crate::map::diag_dir_offset(exit_dir);
     let first_beyond = TileCoord::new(signal_tile.x + dx, signal_tile.y + dy);
     vehicles.iter().any(|v| {
@@ -363,13 +362,8 @@ pub fn pbs_exit_has_complete_reservation(
         if !v.reserved_steps.iter().any(|s| s.tile == first_beyond) {
             return false;
         }
-        if !v
-            .reserved_steps
-            .iter()
-            .any(|s| block_set.contains(&s.tile) || s.tile == first_beyond)
-        {
-            return false;
-        }
+        // La primera tesela de salida ya satisface la condición de
+        // pertenencia al bloque o a su entrada. No recorrer el bloque entero.
         super::search::reservation_ends_at_safe_wait(map, v)
     })
 }

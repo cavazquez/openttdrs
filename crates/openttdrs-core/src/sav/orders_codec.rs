@@ -47,6 +47,7 @@ pub(crate) fn cargo_from_order_refit_id(id: u8) -> Option<CargoType> {
 pub(crate) const OTTD_DEPOT_SERVICE: u8 = 1 << 0;
 pub(crate) const OTTD_DEPOT_PART_OF_ORDERS: u8 = 1 << 1;
 pub(crate) const OTTD_DEPOT_HALT: u8 = 1 << 3;
+const OTTD_DEPOT_NEAREST: u8 = 1 << 4;
 /// `OrderDepotActionFlag::Unbunch` is bit 2 of the action flags stored at bit 3.
 pub(crate) const OTTD_DEPOT_UNBUNCH: u8 = 1 << 5;
 
@@ -375,12 +376,17 @@ pub(crate) fn encode_vehicle_order_with_depot_resolver(
             travel_ticks,
             unbunch,
         } => {
-            let id = depot_id(depot)?;
+            let nearest = depot == VehicleOrder::NEAREST_DEPOT;
+            let id = if nearest { u16::MAX } else { depot_id(depot)? };
             let refit = refit_cargo.map_or(0xFF, CargoType::temperate_id);
             (
-                OT_GOTO_DEPOT | OTTD_NON_STOP_NO_INTERMEDIATE,
+                if nearest {
+                    OT_GOTO_DEPOT
+                } else {
+                    OT_GOTO_DEPOT | OTTD_NON_STOP_NO_INTERMEDIATE
+                },
                 id,
-                depot_flags_to_sav(stop, unbunch),
+                depot_flags_to_sav(stop, unbunch) | if nearest { OTTD_DEPOT_NEAREST } else { 0 },
                 refit,
                 u16::try_from(wait_ticks).unwrap_or(u16::MAX),
                 u16::try_from(travel_ticks).unwrap_or(u16::MAX),
@@ -535,9 +541,15 @@ fn decode_vehicle_orders(
                 }
             }
             OT_GOTO_DEPOT => {
-                let pos = depot_for_dest(order.dest)
-                    .or_else(|| coord_from_linear_index(u64::from(order.dest), map_w))
-                    .unwrap_or(TileCoord::new(0, 0));
+                // El bit NearestDepot usa un destino inválido. No interpretar
+                // 0xffff como la última casilla de un mapa de 256×256.
+                let pos = if order.flags & OTTD_DEPOT_NEAREST != 0 {
+                    VehicleOrder::NEAREST_DEPOT
+                } else {
+                    depot_for_dest(order.dest)
+                        .or_else(|| coord_from_linear_index(u64::from(order.dest), map_w))
+                        .unwrap_or(TileCoord::new(0, 0))
+                };
                 let mut depot_order = if depot_unbunch_from_sav(order.flags) {
                     VehicleOrder::Depot {
                         depot: pos,
@@ -752,6 +764,29 @@ mod tests {
     fn depot_flags_roundtrip() {
         assert!(depot_stop_from_sav(depot_flags_to_sav(true, false)));
         assert!(!depot_stop_from_sav(depot_flags_to_sav(false, false)));
+    }
+
+    #[test]
+    fn nearest_hangar_in_kale_roundtrips_without_a_fixed_tile() {
+        // Avión 27 de Kale, lista 10. La visita se hace al hangar más
+        // cercano y desempareja los aviones con órdenes compartidas.
+        let wire = encode_order_wire(2, 50, u16::MAX, 0xff, 0, 0, u16::MAX);
+        let (raw, _) = decode_order_wire(&wire).unwrap();
+        for width in [64, 256, 512] {
+            let orders = vehicle_orders_from_sav_with_depots(
+                &[raw],
+                &HashMap::new(),
+                &[],
+                crate::VehicleKind::Aircraft,
+                width,
+            );
+            assert_eq!(orders[0].destination(), VehicleOrder::NEAREST_DEPOT);
+            assert!(orders[0].depot_unbunch());
+            assert_eq!(
+                encode_vehicle_order_with_depot_resolver(&orders[0], |_| None, |_| None),
+                Some(wire)
+            );
+        }
     }
 
     #[test]

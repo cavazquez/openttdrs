@@ -146,7 +146,7 @@ pub struct SimulationRuntime {
     pub player_command_revision: u64,
     /// Strings genéricos Action4 del stack activo (no se persisten).
     pub newgrf_string_catalog: crate::newgrf_text::NewGrfStringCatalog,
-    /// `VehicleID -> slot` y topología de consists, reconstruidos una vez por tick.
+    /// `VehicleID -> slot` y topología de consists, validados al comienzo de cada tick.
     pub fleet_index: crate::fleet_index::FleetIndex,
 
     /// Teselas propias de estaciones/terminales -> slots de estación.

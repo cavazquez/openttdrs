@@ -43,11 +43,11 @@ The current alpha focuses on a playable single-player experience. Multiplayer, N
 
 ## Download the alpha
 
-The current release is **[0.1.0-alpha.6](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)**. It is a test release, not a stability promise.
+The Linux Snap and the downloadable archives are distributed separately. Both are testing builds.
 
 ### Linux Snap
 
-The strict Snap is available on the **latest/edge** channel:
+The strict [Snap **0.2.0**](https://snapcraft.io/openttdrs) for Linux amd64 is available on the **latest/edge** channel.
 
 ~~~bash
 sudo snap install openttdrs --channel=latest/edge
@@ -64,7 +64,7 @@ The Snap includes the required free assets. Its default save directory is ~/snap
 
 ### Other platforms
 
-Linux x86_64, Windows x86_64, and macOS arm64 packages and SHA-256 checksums are published on the [GitHub alpha release](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6).
+Linux x86_64, Windows x86_64, and macOS arm64 packages and SHA-256 checksums are published on the [GitHub release 0.1.0-alpha.6](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6).
 
 ## Run from source
 

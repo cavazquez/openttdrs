@@ -19,9 +19,12 @@ evidencia interna. La auditoría del 26/09 abrió el corte acotado
 [alpha.4: aeronaves y menú](aircraft-render-alpha4.md), con cinco tareas
 locales y criterios independientes. No reactiva las brechas históricas V1.
 
-La entrega actual de escritorio corresponde a
-[prerelease `v0.1.0-alpha.6`](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
-y [Snap Store `latest/edge`](https://snapcraft.io/openttdrs), revisión 6 para Linux amd64.
+El [Snap `0.2.0`](https://snapcraft.io/openttdrs) para Linux amd64 en `latest/edge`
+incorpora los casos de 16.0 completados en `bcd5c911`. Las
+[notas de la versión](../../RELEASE_NOTES.md) resumen las novedades.
+
+La [prerelease de escritorio `v0.1.0-alpha.6`](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
+corresponde al corte anterior, distribuido también como revisión 6 del Snap.
 Reúne las mejoras de flotas grandes y los casos acotados de movimiento y
 animación documentados en [el registro de implementación](performance-implementation.md).
 Añade Bevy 0.20, los recorridos controlados de Kale y la corrección de puentes

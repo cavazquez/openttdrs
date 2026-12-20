@@ -18,10 +18,19 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(f"release metadata: {message}")
 
 
+def valid_version(version: str) -> bool:
+    number = r"(?:0|[1-9][0-9]*)"
+    pattern = rf"{number}\.{number}\.{number}(?:-alpha\.{number})?"
+    return re.fullmatch(pattern, version) is not None
+
+
 def main() -> None:
     cargo = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
     version = cargo["workspace"]["package"]["version"]
-    require("-alpha." in version, f"la versión preparada no es alpha: {version}")
+    require(
+        valid_version(version),
+        f"se esperaba una versión X.Y.Z o X.Y.Z-alpha.N, se recibió {version}",
+    )
 
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     workspace_packages = {

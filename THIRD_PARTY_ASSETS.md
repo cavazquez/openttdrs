@@ -11,8 +11,9 @@ Cada una conserva su licencia original:
 | OpenTTD TrueType v0.9.2 | Máscaras de OpenTTD-Serif y OpenTTD-Small para el diario de primeras llegadas | GPL-2.0, Zephyris | [Código fuente](https://github.com/OpenTTD/OpenTTD-TTF/tree/v0.9.2) · [Extracción](scripts/news_font_16.py) |
 | DejaVu Sans Mono | fuente UI sin modificar | DejaVu Fonts License | [DejaVu Fonts](https://dejavu-fonts.github.io/License.html) |
 
-El texto GPL-2.0 completo se distribuye en `LICENSE`. Los scripts de conversión y
-la fuente correspondiente de openttdrs están disponibles en el tag de la release.
+El texto GPL-2.0 completo se distribuye en `LICENSE`. El
+[repositorio](https://github.com/cavazquez/openttdrs) contiene los scripts
+de conversión y el código fuente de openttdrs.
 Los créditos detallados y fuentes preferidas de OpenSFX/OpenMSX están enlazados
 arriba; la conversión de formato no cambia autoría ni licencia.
 

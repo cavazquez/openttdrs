@@ -6,6 +6,34 @@ Los cambios relevantes de cada release se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+### Distribución
+
+- Snap estricto para Linux amd64 en el canal de pruebas `latest/edge`. El
+  cliente, el servidor y la receta de Snapcraft comparten la versión 0.2.0.
+
+### Añadido
+
+- Diario de primera llegada con vista en vivo y creación de subcarpetas
+  desde la ventana de partidas.
+- Comprobaciones de posición de los vagones y la cerca de la costa de Kale
+  en los seis zooms, independientes de la tolerancia global de píxeles.
+
+### Corregido
+
+- Orientación y posición de los vagones en diagonal, selección del modelo
+  según la carga y orden de dibujo de vías y terreno.
+- Desplazamiento con flechas, zoom sobre laderas, posición de las ventanas
+  al soltarlas y respuesta a la pausa en partidas grandes.
+- Inversión de trenes, búsqueda de andenes, giro de barcos, alcance de
+  aeronaves e importación de colores, etiquetas y destinos de partidas SAV.
+- Repertorios completos de OpenSFX y OpenMSX. El empaquetado comprueba que
+  estén presentes.
+
+Los [casos verificados frente a OpenTTD 16.0](docs/PARIDAD.md#paridad-con-openttd-160)
+describen el alcance de estas mejoras.
+
 ## [0.1.0-alpha.6] - 2026-10-11
 
 ### Compatibilidad
@@ -150,7 +178,8 @@ Los cambios relevantes de cada release se documentan aquí. El formato sigue
 - Los paquetes no están firmados ni notarizados.
 - La compatibilidad completa de ida y vuelta con `.sav` de OpenTTD no está garantizada.
 
-[Unreleased]: https://github.com/cavazquez/openttdrs/compare/v0.1.0-alpha.6...HEAD
+[Unreleased]: https://github.com/cavazquez/openttdrs/compare/bcd5c911...HEAD
+[0.2.0]: https://snapcraft.io/openttdrs
 [0.1.0-alpha.6]: https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.4

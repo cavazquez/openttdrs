@@ -631,6 +631,23 @@ fn spawn_bridge_segmented_child(
     placement: BridgeTracePlacement,
     combine_ordinal: u8,
 ) {
+    // Una rampa vial con capas combinadas debe compartir su intervalo de
+    // profundidad con ellas para que el asfalto no tape el poste. Una rampa
+    // sin hijos conserva su fuente completa para el recorte y el redondeo
+    // por banda. La reserva ferroviaria usa su propio orden de dibujo.
+    if ctx.tile.is_some_and(ramp_tile)
+        && matches!(
+            combine_ordinal,
+            BRIDGE_REAR_SURFACE_CHILD_ORDINAL
+                | BRIDGE_REAR_ROAD_OVERLAY_CHILD_ORDINAL
+                | BRIDGE_REAR_TRAM_OVERLAY_CHILD_ORDINAL
+                | BRIDGE_REAR_CATENARY_CHILD_ORDINAL
+        )
+    {
+        commands
+            .entity(parent)
+            .remove::<ViewportSortableSegmentedSource>();
+    }
     let source_depth = viewport_source_depth(position.z, ctx.tx, map_width);
     let transform = Transform::from_translation(position.with_z(source_depth));
     commands.spawn((
@@ -3673,18 +3690,6 @@ pub(crate) fn spawn_bridge_deck_with_road_types(
             bridges_transparent,
         )
     };
-    // Keep the rear surface and its road/tram children in the same depth
-    // interval. Replacing only the parent with a band proxy puts the road
-    // over the pole. A child reaching beyond that interval can still be
-    // promoted and clipped independently by the viewport sorter.
-    if on_ramp
-        && !span.rail
-        && let Some(parent) = rear_parent
-    {
-        commands
-            .entity(parent)
-            .remove::<ViewportSortableSegmentedSource>();
-    }
     let transport_source = bridge_transport_source(map, ctx.coord, dims, on_ramp);
     let mut custom_bridge_surface = false;
     let mut custom_front_catenary = None;

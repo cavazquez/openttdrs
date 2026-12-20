@@ -7975,11 +7975,21 @@ fn bridge_heads_use_native_draw_origin_in_all_four_directions() {
                     bridge_origin_test_world(map, vec![north, middle, south], assets.clone());
                 for (index, ctx) in ctxs.iter().enumerate() {
                     let key = viewport_insertion_key(ctx.tx, ctx.ty, 32);
-                    let (parent, transform) = world
-                        .query::<(&ViewportSortableParent, &Transform)>()
+                    let (parent, transform, source) = world
+                        .query::<(
+                            &ViewportSortableParent,
+                            &Transform,
+                            Option<&ViewportSortableSegmentedSource>,
+                        )>()
                         .iter(&world)
-                        .find(|(parent, _)| parent.insertion_key == key)
+                        .find(|(parent, _, _)| parent.insertion_key == key)
                         .expect("bridge sprite parent");
+                    if !rail && index != 1 {
+                        assert!(
+                            source.is_some(),
+                            "una rampa vial sin capas debe conservar su recorte por banda"
+                        );
+                    }
                     let (_, h, _, yrel) = crate::sprites::bridge_sprite_meta(parent.sprite_id)
                         .expect("bridge sprite metadata");
                     let origin_z = transform.translation.y + yrel + h / 2.0 - ctx.iso_pos.y;

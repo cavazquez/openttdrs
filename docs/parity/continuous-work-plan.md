@@ -144,7 +144,7 @@ con muchos vehículos. Los casos de cámara y selección pueden probarse en paus
 mientras se prepara la medición de tiempos.
 
 1. Usar la calibración de F1 de la partida pequeña (#631) para medir tirones con la flota completa (#632).
-2. Repetir la pausa (#646) en Kale. La [lista y el guardado en marcha](jugabilidad-16.md#lista-y-guardado-en-marcha) (#644 y #647) tienen series de ambos motores.
+2. Consultar la [pausa en Kale](jugabilidad-16.md#pausa-con-toda-la-flota) (#646). La [lista y el guardado en marcha](jugabilidad-16.md#lista-y-guardado-en-marcha) (#644 y #647) tienen series de ambos motores.
 3. Usar las [pruebas de cámara](jugabilidad-16.md#cámara-sobre-terreno-en-pausa) (#634–#636) para comprobar el seguimiento del tren (#637–#638) y el movimiento de ventanas (#645).
 
 Las [pruebas de vías y andenes](jugabilidad-16.md#construcción-y-andenes-en-sonwood) (#639–#643) verifican la construcción y cancelación, la selección del tren y las órdenes desde ambos extremos de la estación.

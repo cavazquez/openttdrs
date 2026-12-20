@@ -1596,7 +1596,6 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 | Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
 | Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
 | Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
-| Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
 
 <!-- active-parity-backlog:end -->
 
@@ -1720,7 +1719,7 @@ de dibujo y las actualizaciones de X11 se documentan por separado en
 
 La [serie de F1](parity/jugabilidad-16.md#pausa-en-la-partida-pequeña)
 cubre 20 entradas por motor y dos controles negativos. La diferencia del
-percentil 95 fue de 13,63 ms. La pausa con toda la flota sigue en #646.
+percentil 95 fue de 13,63 ms. La [prueba con toda la flota](#pausa-con-la-flota-de-kale-en-160) corresponde a #646.
 
 | Área | Criterio verificado |
 | --- | --- |
@@ -1801,6 +1800,14 @@ y las casillas contra el SAV de origen y sigue la curva del tren 138.
 | --- | --- |
 | Interfaz | [#644 Abrir la lista de trenes sin bloquear la partida de Kale](https://github.com/cavazquez/openttdrs/issues/644) |
 | Partidas | [#647 Conservar la respuesta de la cámara mientras se guarda un SAV](https://github.com/cavazquez/openttdrs/issues/647) |
+
+### Pausa con la flota de Kale en 16.0
+
+En los [20 intentos con F1](parity/jugabilidad-16.md#pausa-con-toda-la-flota), cada pulsación detuvo el reloj una vez y la cámara siguió respondiendo.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
 
 ### Registro técnico de los padres retirados
 

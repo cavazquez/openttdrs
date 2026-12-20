@@ -91,7 +91,7 @@ fn record_render_trace(
     fleet.ensure_current(vehicles);
     let mut poses: Vec<_> = vehicles
         .iter()
-        .map(|v| crate::render::vehicle_pose_for_construction(v, alpha, &sim.state))
+        .map(|v| sim_clock.vehicle_pose(v, &sim.state))
         .collect();
     for (i, head) in vehicles.iter().enumerate() {
         if head.kind != VehicleKind::Train || !head.is_consist_head() {
@@ -197,7 +197,10 @@ mod tests {
             writer: Some(Mutex::new(writer)),
         });
         world.insert_resource(sim);
-        world.insert_resource(SimClock { tick_alpha: 0.5 });
+        world.insert_resource(SimClock {
+            tick_alpha: 0.5,
+            frozen: false,
+        });
         world.run_system_once(record_render_trace).unwrap();
         world.run_system_once(record_render_trace).unwrap();
 
@@ -273,7 +276,10 @@ mod tests {
             writer: Some(Mutex::new(writer)),
         });
         world.insert_resource(sim);
-        world.insert_resource(SimClock { tick_alpha: 0.0 });
+        world.insert_resource(SimClock {
+            tick_alpha: 0.0,
+            frozen: true,
+        });
         world.run_system_once(record_render_trace).unwrap();
 
         drop(world);

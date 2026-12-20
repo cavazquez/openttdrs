@@ -144,6 +144,10 @@ pub(crate) struct ViewportSortableChildDepthWindows {
     pub(crate) sort_runs: usize,
 }
 
+/// ViewportDoDraw appends all vehicles after the full landscape scan.
+/// Keep the tile bits available for culling and source reconstruction.
+pub(crate) const VEHICLE_INSERTION_PASS: u64 = 1 << 63;
+
 /// Clave de inserción de `ViewportAddLandscape`: fila `x + y`, luego `x`
 /// descendente y finalmente el ordinal del parent dentro de su tesela.
 ///
@@ -180,7 +184,7 @@ fn bridge_pillar_insertion_tie(parent: &ViewportSortableParent) -> i64 {
 /// inferir un productor desde bounds que pueden cubrir varias teselas.
 #[must_use]
 const fn viewport_parent_source_tile(insertion_key: u64) -> Option<(u32, u32)> {
-    let row = (insertion_key >> 40) as u32;
+    let row = ((insertion_key & !VEHICLE_INSERTION_PASS) >> 40) as u32;
     let inverted_tx = ((insertion_key >> 8) & u32::MAX as u64) as u32;
     let tx = u32::MAX - inverted_tx;
     if tx > row {
@@ -1545,7 +1549,7 @@ pub(crate) fn sort_viewport_sortable_parents(
     // slots y cambiar la profundidad de edificios e infraestructura. El
     // identificador reservado es compartido por cuerpos y unidades de
     // consist; en una partida normal el stream permanece sin cambios.
-    let clean_capture = crate::bevy_app::clean_map_capture_requested();
+    let clean_capture = crate::bevy_app::static_map_capture_requested();
     let mut input = Vec::new();
     let mut parent_states = EntityHashMap::new();
     for (entity, parent, mut visibility, transform, sprite, _chunk, segmented_source) in
@@ -2917,6 +2921,13 @@ mod tests {
         assert!(viewport_insertion_key(8, 2, 0) < viewport_insertion_key(7, 3, 0));
         assert!(viewport_insertion_key(7, 3, 0) < viewport_insertion_key(7, 3, 2));
         assert!(viewport_insertion_key(7, 3, 2) < viewport_insertion_key(6, 4, 0));
+    }
+
+    #[test]
+    fn vehicle_pass_follows_neighbouring_foundations_but_keeps_source_tile() {
+        let key = super::VEHICLE_INSERTION_PASS | super::viewport_insertion_key(181, 29, 9);
+        assert!(key > super::viewport_insertion_key(182, 29, 0));
+        assert_eq!(super::viewport_parent_source_tile(key), Some((181, 29)));
     }
 
     #[test]

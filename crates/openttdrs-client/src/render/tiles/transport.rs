@@ -2927,7 +2927,7 @@ fn spawn_custom_rail_sprite(
             0,
             None,
         );
-        position = custom_rail_ground_pass_position(position, ctx, layer);
+        position = rail_ground_pass_position(position, ctx, layer);
         commands.spawn((
             MapVisualLayer,
             ctx.map_tile_chunk(),
@@ -2937,14 +2937,10 @@ fn spawn_custom_rail_sprite(
     }
 }
 
-/// Conserva el ancla NFO de una capa ferroviaria custom, pero la entrega al
+/// Conserva el ancla NFO de una capa ferroviaria, pero la entrega al
 /// pase de suelo cuando no existe una fundación activa.
 #[inline]
-fn custom_rail_ground_pass_position(
-    mut position: Vec3,
-    ctx: &TileRenderContext,
-    layer: f32,
-) -> Vec3 {
+fn rail_ground_pass_position(mut position: Vec3, ctx: &TileRenderContext, layer: f32) -> Vec3 {
     position.z = ground_draw_z(ctx.tx_i32(), ctx.ty_i32(), layer);
     position
 }
@@ -3398,7 +3394,7 @@ pub(crate) fn spawn_rail_tile(
                         MapVisualLayer,
                         ctx.map_tile_chunk(),
                         sprite,
-                        Transform::from_translation(position),
+                        Transform::from_translation(rail_ground_pass_position(position, ctx, z)),
                     ));
                 }
                 track_layer_index += 1;
@@ -3456,12 +3452,9 @@ pub(crate) fn spawn_rail_tile(
                 // La reserva tiene su propio anclaje NFO relativo al vértice
                 // norte. El centro del terreno inclinado desplazaría también
                 // la reserva al variar la altura del sprite de suelo.
-                let base = full_tile_sprite_pos(
-                    ctx.tx_i32(),
-                    ctx.ty_i32(),
-                    pass_base_z[pass_index],
-                    0.026 + pbs_layer_index as f32 * 0.0004,
-                );
+                let z = 0.026 + pbs_layer_index as f32 * 0.0004;
+                let base =
+                    full_tile_sprite_pos(ctx.tx_i32(), ctx.ty_i32(), pass_base_z[pass_index], z);
                 let position = base + Vec3::new(offset.x, offset.y + bevy_extra_y, 0.0);
                 if matches!(mode, RailTrackTraceMode::FoundationChild(_))
                     && let Some(parent) = foundation_child_parent
@@ -3479,7 +3472,7 @@ pub(crate) fn spawn_rail_tile(
                         MapVisualLayer,
                         ctx.map_tile_chunk(),
                         img.sprite(),
-                        Transform::from_translation(position),
+                        Transform::from_translation(rail_ground_pass_position(position, ctx, z)),
                     ));
                 }
                 pbs_layer_index += 1;
@@ -3788,17 +3781,16 @@ mod tests {
     use super::{
         PALETTE_TO_BARE_LAND, RTO_CROSSING_XY, RTO_E, RTO_JUNCTION_SE, RTO_N, RTO_S, RTO_W, RTO_X,
         RTO_Y, RailGroundKind, RailTrackTraceMode, catenary_local_z_delta,
-        custom_rail_ground_pass_position, halftile_track_subsprite, pbs_extra_y_in_bevy,
-        pbs_track_sprite_extra_y, rail_catenary_pylon_parent_bounds,
-        rail_catenary_wire_parent_bounds, rail_custom_overlay_offsets,
-        rail_custom_underlay_offsets, rail_foundation_after_pass, rail_ground_complete_offset,
-        rail_ground_sprite_id, rail_initial_ground_draw, rail_signal_parent_bounds,
-        rail_track_fence_parent_bounds, rail_track_fence_visual_offset, rail_track_trace_mode,
-        rail_track_uses_bare_land_texture, rail_upper_halftile_ground_draw,
-        road_catenary_bits_for_render, road_catenary_custom_groups_are_active,
-        road_catenary_parent_bounds, road_detail_world_z_delta, road_foundation_child_offset,
-        road_tile_may_have_road, roadside_detail_parent_bounds, roadside_detail_sprite_color,
-        signal_trace_geometry,
+        halftile_track_subsprite, pbs_extra_y_in_bevy, pbs_track_sprite_extra_y,
+        rail_catenary_pylon_parent_bounds, rail_catenary_wire_parent_bounds,
+        rail_custom_overlay_offsets, rail_custom_underlay_offsets, rail_foundation_after_pass,
+        rail_ground_complete_offset, rail_ground_pass_position, rail_ground_sprite_id,
+        rail_initial_ground_draw, rail_signal_parent_bounds, rail_track_fence_parent_bounds,
+        rail_track_fence_visual_offset, rail_track_trace_mode, rail_track_uses_bare_land_texture,
+        rail_upper_halftile_ground_draw, road_catenary_bits_for_render,
+        road_catenary_custom_groups_are_active, road_catenary_parent_bounds,
+        road_detail_world_z_delta, road_foundation_child_offset, road_tile_may_have_road,
+        roadside_detail_parent_bounds, roadside_detail_sprite_color, signal_trace_geometry,
     };
     use crate::render::TileRenderContext;
     use crate::render::grid::TileRenderInfo;
@@ -4060,15 +4052,14 @@ mod tests {
             climate: openttdrs_core::Climate::Temperate,
             snow_line_height: openttdrs_core::DEF_SNOW_LINE_HEIGHT,
         };
-        let position =
-            custom_rail_ground_pass_position(Vec3::new(101.0, 202.0, 303.0), &ctx, 0.023);
+        let position = rail_ground_pass_position(Vec3::new(101.0, 202.0, 303.0), &ctx, 0.023);
 
         assert_eq!(position.x, 101.0);
         assert_eq!(position.y, 202.0);
         assert_eq!(
             position.z,
             crate::iso::ground_draw_z(17, 9, 0.023),
-            "una capa custom de rail plana usa TileSprite aunque conserve su ancla NFO"
+            "una capa de vía plana usa TileSprite aunque conserve su ancla NFO"
         );
     }
 

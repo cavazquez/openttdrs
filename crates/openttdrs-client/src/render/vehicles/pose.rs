@@ -153,7 +153,15 @@ pub(crate) fn vehicle_sprite_pos_at_offsets(
     width: f32,
     sprite_height: f32,
 ) -> Vec3 {
-    let (anchor, height_base, tx, ty) = vehicle_draw_anchor_from_pose(v, map, pose);
+    let (mut anchor, height_base, tx, ty) = vehicle_draw_anchor_from_pose(v, map, pose);
+    if v.kind == VehicleKind::Train {
+        let dir = openttdrs_core::vehicle_render_direction_at_with_map(v, pose, Some(map));
+        let bounds = train_bounds(v, dir);
+        // AddSortableSpriteToDraw projects position + origin + offset.
+        // Keep the physical point unchanged for viewports and smoke.
+        let (dx, dy) = bounds.sprite_origin();
+        anchor += crate::iso::remap_tile_offset(f32::from(dx), f32::from(dy), 0.0) * 0.5;
+    }
     let world_height = height_base.saturating_add(v.altitude);
     overlay_pos(
         anchor,
@@ -171,6 +179,50 @@ pub(crate) fn vehicle_sprite_pos_at_offsets(
 #[cfg(test)]
 pub(crate) fn vehicle_sprite_pos(v: &Vehicle, map: &Map, tick_alpha: f32) -> Vec3 {
     vehicle_sprite_pos_at(v, map, extrapolate_vehicle_pose(v, tick_alpha))
+}
+
+/// Train::UpdateDeltaXY. The sorting prism starts at origin, while the
+/// sprite also incorporates the length-dependent offset within this prism.
+struct TrainBounds {
+    origin: (i16, i16),
+    extent: (i16, i16),
+    offset: (i16, i16),
+}
+
+impl TrainBounds {
+    fn sprite_origin(&self) -> (i16, i16) {
+        (self.origin.0 + self.offset.0, self.origin.1 + self.offset.1)
+    }
+}
+
+fn train_bounds(v: &Vehicle, direction: u8) -> TrainBounds {
+    use openttdrs_core::{DIR_E, DIR_N, DIR_NE, DIR_NW, DIR_S, DIR_SE, DIR_SW};
+    let length = i16::from(v.unit_length.max(1));
+    let shorten = i16::from(openttdrs_core::train_consist::VEHICLE_LENGTH) - length;
+    let flipped = v.newgrf_mirrored;
+    let odd = i16::from(flipped) * (length & 1);
+    let dir = if flipped { direction ^ 4 } else { direction };
+    let (origin, extent, offset) = match dir {
+        DIR_NE => ((-(length + 1) / 2 + odd, -1), (length, 3), (1, 0)),
+        DIR_NW => ((-1, -(length + 1) / 2 + odd), (3, length), (0, 1)),
+        DIR_SW => ((-length / 2 - odd, -1), (length, 3), (1 - shorten, 0)),
+        DIR_SE => ((-1, -length / 2 - odd), (3, length), (0, 1 - shorten)),
+        _ => {
+            let half = (shorten + i16::from(flipped)) / 2;
+            let offset = match dir {
+                DIR_N => (half, half),
+                DIR_E => (half, -half),
+                DIR_S => (-half, -half),
+                _ => (-half, half),
+            };
+            ((-1, -1), (3, 3), offset)
+        }
+    };
+    TrainBounds {
+        origin,
+        extent,
+        offset,
+    }
 }
 
 /// Caja `Vehicle::bounds` que OpenTTD entrega a `AddSortableSpriteToDraw`.
@@ -209,10 +261,6 @@ pub(crate) fn vehicle_parent_bounds(
             i32::from(v.altitude).saturating_mul(i32::from(openttdrs_core::TILE_PIXEL_HEIGHT)),
         );
 
-    let mut origin_dir = v.direction;
-    if v.kind == VehicleKind::Train {
-        origin_dir = openttdrs_core::vehicle_render_direction_at_with_map(v, pose, Some(map));
-    }
     let (mut origin_x, mut origin_y, extent_x, extent_y, extent_z) = match v.kind {
         VehicleKind::Ship => match v.ship_rotation & 7 {
             openttdrs_core::DIR_NE | openttdrs_core::DIR_SW => (-16, -3, 32, 6, 6),
@@ -232,19 +280,18 @@ pub(crate) fn vehicle_parent_bounds(
                 (-1, -1, 2, 2, 5)
             }
         }
-        VehicleKind::Train if origin_dir % 2 == 1 => {
-            let length = i32::from(v.unit_length.max(1));
-            match origin_dir {
-                openttdrs_core::DIR_NE => (-(length + 1) / 2, -1, length, 3, 6),
-                openttdrs_core::DIR_NW => (-1, -(length + 1) / 2, 3, length, 6),
-                openttdrs_core::DIR_SW => (-length / 2, -1, length, 3, 6),
-                openttdrs_core::DIR_SE => (-1, -length / 2, 3, length, 6),
-                _ => (-1, -1, 3, 3, 6),
-            }
+        VehicleKind::Train => {
+            let dir = openttdrs_core::vehicle_render_direction_at_with_map(v, pose, Some(map));
+            let b = train_bounds(v, dir);
+            (
+                i32::from(b.origin.0),
+                i32::from(b.origin.1),
+                i32::from(b.extent.0),
+                i32::from(b.extent.1),
+                6,
+            )
         }
-        VehicleKind::Train | VehicleKind::Bus | VehicleKind::Truck | VehicleKind::Tram => {
-            (-1, -1, 3, 3, 6)
-        }
+        VehicleKind::Bus | VehicleKind::Truck | VehicleKind::Tram => (-1, -1, 3, 3, 6),
     };
     if v.kind == VehicleKind::Ship && v.ship_pos_valid && v.direction != v.ship_rotation {
         // `Ship::UpdateDeltaXY` aplica esta corrección mientras el rumbo físico
@@ -266,17 +313,17 @@ pub(crate) fn vehicle_parent_bounds(
 
 /// Clave de inserción estable para los vehículos de `ViewportAddVehicles`.
 ///
-/// El bit alto del ordinal deja los vehículos después de los productores de
-/// terreno de la misma tesela, como en el pase separado de OpenTTD. Los siete
-/// bits restantes conservan un desempate reproducible entre unidades.
+/// El pase completo sigue a las fundaciones de las teselas vecinas. El
+/// ordinal local sólo desempata vehículos de la misma tesela.
 #[must_use]
 pub(crate) fn vehicle_insertion_key(v: &Vehicle, pose: openttdrs_core::VehiclePose) -> u64 {
     let tile = physical_tile(v, pose);
-    viewport_insertion_key(
-        u32::try_from(tile.x).unwrap_or(0),
-        u32::try_from(tile.y).unwrap_or(0),
-        0x80 | (u8::try_from(v.id & 0x7F).unwrap_or(0)),
-    )
+    crate::render::house_viewport_sort::VEHICLE_INSERTION_PASS
+        | viewport_insertion_key(
+            u32::try_from(tile.x).unwrap_or(0),
+            u32::try_from(tile.y).unwrap_or(0),
+            u8::try_from(v.id & 0xFF).unwrap_or(0),
+        )
 }
 
 /// Profundidad fuente del parent de vehículo antes de aplicar el sorter.
@@ -356,6 +403,66 @@ pub(super) fn aircraft_aux_sprite_pos_at_offsets(
 #[cfg(test)]
 mod physical_position_tests {
     use super::*;
+
+    #[test]
+    fn train_sprite_uses_the_origin_and_offset_of_the_projected_piece() {
+        use openttdrs_core::{DIR_E, DIR_N, DIR_NE, DIR_NW, DIR_S, DIR_SE, DIR_SW, DIR_W};
+        let tile = TileCoord::new(181, 29);
+        let mut wagon = Vehicle::new(1699, VehicleKind::Train, tile, tile);
+        for (dir, expected) in [
+            (DIR_N, (-1, -1)),
+            (DIR_E, (-1, -1)),
+            (DIR_S, (-1, -1)),
+            (DIR_W, (-1, -1)),
+            (DIR_NE, (-3, -1)),
+            (DIR_SW, (-3, -1)),
+            (DIR_NW, (-1, -3)),
+            (DIR_SE, (-1, -3)),
+        ] {
+            assert_eq!(train_bounds(&wagon, dir).sprite_origin(), expected);
+        }
+        wagon.unit_length = 5;
+        assert_eq!(train_bounds(&wagon, DIR_SW).sprite_origin(), (-4, -1));
+        assert_eq!(train_bounds(&wagon, DIR_E).sprite_origin(), (0, -2));
+        wagon.newgrf_mirrored = true;
+        assert_eq!(train_bounds(&wagon, DIR_NE).sprite_origin(), (-5, -1));
+    }
+
+    #[test]
+    fn coast_wagon_matches_the_paused_openttd_screen_rectangle()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut map = Map::new_flat(200, 64, 1);
+        let pos = TileCoord::new(181, 29);
+        let mut rail = map.get(pos).ok_or("missing coast tile")?;
+        rail.kind = TileKind::Rail;
+        rail.m5 = 8;
+        assert!(map.set_tile(pos, rail).is_ok());
+        let mut unit = Vehicle::new(1699, VehicleKind::Train, pos, pos);
+        unit.direction = openttdrs_core::DIR_W;
+        unit.train_track = 8;
+        unit.rail_pixel = 5;
+        unit.cur_speed = 87;
+        unit.progress = 140;
+        unit.prev_unit = Some(1698);
+        unit.engine_id = Some(openttdrs_core::ENGINE_WAGON_GOODS);
+        unit.native_engine_type = Some(35);
+        unit.capacity = 30;
+        unit.cargo = 30;
+        let state = GameState::from_map(map);
+        let mut clock = crate::simulation::SimClock {
+            tick_alpha: 0.,
+            frozen: true,
+        };
+        let pose = clock.vehicle_pose(&unit, &state);
+        let (center, size) = vehicle_sprite_geometry_at_with_catalog(&unit, &state.map, pose, None);
+        // 640 by 480, native VIEW (-20608,12608) in quarter pixels.
+        let top_left = Vec2::new(center.x + 5152., -center.y - 3152.) - size * 0.5;
+        assert_eq!(top_left, Vec2::new(266., 213.));
+        assert_eq!(size, Vec2::new(29., 12.));
+        clock.frozen = false;
+        assert!(clock.vehicle_pose(&unit, &state).progress_f > pose.progress_f);
+        Ok(())
+    }
 
     #[test]
     fn ship_anchor_does_not_jump_at_fractional_tile_thresholds() {

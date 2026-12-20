@@ -309,6 +309,9 @@ pub(crate) fn spawn_initial_vehicles(
                 },
             ))
             .id();
+        if vehicle.kind == VehicleKind::Train {
+            commands.entity(vehicle_entity).insert(super::TrainBody);
+        }
         spawn_newgrf_stack_children(
             commands,
             sim,
@@ -581,6 +584,9 @@ fn spawn_consist_trailer_sprites(
                 },
             ))
             .id();
+        if unit.kind == VehicleKind::Train {
+            commands.entity(unit_entity).insert(super::TrainBody);
+        }
         spawn_newgrf_stack_children(
             commands,
             sim,

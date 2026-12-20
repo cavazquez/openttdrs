@@ -32,6 +32,18 @@ pub struct VehiclePose {
 }
 
 impl VehiclePose {
+    /// Position at the current simulation tick. A train's progress counter
+    /// accumulates work towards its next pixel, not part of its saved x/y.
+    #[must_use]
+    pub fn at_tick(v: &Vehicle) -> Self {
+        let mut pose = Self::from_vehicle(v);
+        if v.kind == VehicleKind::Train {
+            pose.progress_f = crate::engine::train_visual_progress_from_pixel(v.rail_pixel.min(15));
+            pose.sync_discrete_fields();
+        }
+        pose
+    }
+
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
     pub fn from_vehicle(v: &Vehicle) -> Self {

@@ -17,8 +17,13 @@ use crate::state::SimWorld;
 /// esa familia antes de asignar slots de profundidad.
 pub(crate) const VEHICLE_SORT_SPRITE_ID: u32 = 0xFFFE_0000;
 
+/// The native raster origin includes the train's direction-dependent box.
+/// Other vehicle types still use their independent drawing anchors.
+#[derive(bevy::prelude::Component)]
+pub(crate) struct TrainBody;
+
 pub(crate) use assets::{NewGrfTrainSpriteCache, NewGrfVehicleLayer, TruckHandles};
-pub(crate) use picking::{pick_vehicle_id_at_world, pick_vehicle_id_at_world_with_newgrf};
+pub(crate) use picking::pick_vehicle_id_at_world_with_assets;
 pub(crate) use plugin::VehicleRenderPlugin;
 pub(crate) use pose::{
     vehicle_draw_anchor_from_pose, vehicle_pose_for_construction,
@@ -735,6 +740,10 @@ mod tests {
         );
         assert_eq!(
             pick_vehicle_id_at_world(catalog_pos + Vec2::new(41.0, 0.0), &sim),
+            Some(43)
+        );
+        assert_eq!(
+            pick_vehicle_id_at_world(catalog_pos + Vec2::new(42.0, 0.0), &sim),
             None
         );
         assert_eq!(pick_vehicle_id_at_world(vanilla_pos, &sim), None);
@@ -2156,6 +2165,7 @@ mod tests {
         });
         world.insert_resource(crate::simulation::SimClock {
             tick_alpha: if moving { 0.125 } else { 0.5 },
+            frozen: false,
         });
         world.insert_resource(default_handles());
         world.insert_resource(crate::render::CompanyColoredSprites::default());

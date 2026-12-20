@@ -1590,20 +1590,28 @@ fn hide_map_shot_ui(world: &mut World) {
     for mut visibility in status_bar_layers.iter_mut(world) {
         *visibility = Visibility::Hidden;
     }
-    hide_clean_map_shot_dynamic_layers(world);
+    hide_clean_map_shot_dynamic_layers(world, crate::bevy_app::static_map_capture_requested());
 }
 
 /// Oculta entidades efímeras del mundo que pueden aparecer después de que los
 /// sistemas de HUD procesen un frame. Se mantiene separado del guard de entorno
 /// para poder ejercer el contrato de la captura limpia sin mutar el entorno de
 /// proceso desde una prueba concurrente.
-fn hide_clean_map_shot_dynamic_layers(world: &mut World) {
+fn hide_clean_map_shot_dynamic_layers(world: &mut World, hide_vehicles: bool) {
     let mut dynamic_layers = world.query_filtered::<&mut Visibility, Or<(
         With<VehicleCargoLabel>,
         With<TownLabel>,
         With<StationLabel>,
         With<SignLabel>,
         With<crate::ui::hud::IncomePopupText>,
+    )>>();
+    for mut visibility in dynamic_layers.iter_mut(world) {
+        *visibility = Visibility::Hidden;
+    }
+    if !hide_vehicles {
+        return;
+    }
+    let mut dynamic_layers = world.query_filtered::<&mut Visibility, Or<(
         With<VehicleSprite>,
         With<ConsistUnitSprite>,
         With<AircraftShadowSprite>,
@@ -1629,8 +1637,8 @@ fn hide_clean_map_shot_dynamic_layers(world: &mut World) {
 /// `OPENTTDRS_MAP_SHOT_CLEAN=1` oculta el chrome propio (toolbar, minimapa,
 /// barra de estado, texto HUD, rótulos de pueblos/estaciones/carteles y
 /// vehículos) justo antes de capturar. Sirve para comparar el mundo estático
-/// contra el raster de OpenTTD; con CLEAN ausente también se puede investigar
-/// una capa dinámica de forma aislada.
+/// contra el raster de OpenTTD. Con `OPENTTDRS_MAP_SHOT_CLEAN=vehicles` se
+/// conservan los vehículos y su orden de dibujo sin taparlos con la interfaz.
 #[allow(clippy::too_many_arguments)] // sistema ECS Bevy
 fn map_shot_driver(
     mut progress: ResMut<MapShotProgress>,
@@ -2452,7 +2460,16 @@ mod tests {
             "la sesión normal conserva el popup hasta que el perfil clean lo oculte"
         );
 
-        hide_clean_map_shot_dynamic_layers(&mut world);
+        let train = world.spawn((VehicleSprite(1), Visibility::Visible)).id();
+        hide_clean_map_shot_dynamic_layers(&mut world, false);
+        assert_eq!(world.get::<Visibility>(train), Some(&Visibility::Visible));
+        assert!(
+            popup_visibility
+                .iter(&world)
+                .all(|v| *v == Visibility::Hidden)
+        );
+        hide_clean_map_shot_dynamic_layers(&mut world, true);
+        assert_eq!(world.get::<Visibility>(train), Some(&Visibility::Hidden));
 
         assert!(
             popup_visibility

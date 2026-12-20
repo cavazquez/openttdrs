@@ -19,6 +19,7 @@ fn kale_train_orientation_and_tiles_match_vehs() {
     fleet.ensure_current(&state.vehicles);
     let mut heads = 0;
     let mut followers = 0;
+    let mut coast = Vec::new();
     for head in state
         .vehicles
         .iter()
@@ -32,7 +33,13 @@ fn kale_train_orientation_and_tiles_match_vehs() {
         let pose = extrapolate_vehicle_pose_with_map(head, 0.0, Some(&state.map));
         let poses = consist_render_poses_with_map(&state.vehicles, &slots, pose, Some(&state.map));
         assert_eq!(ids.len(), poses.len());
-        for (&slot, pose) in slots.iter().zip(poses) {
+        let paused = consist_render_poses_with_map(
+            &state.vehicles,
+            &slots,
+            openttdrs_core::VehiclePose::at_tick(head),
+            Some(&state.map),
+        );
+        for ((&slot, pose), still) in slots.iter().zip(poses).zip(paused) {
             let unit = &state.vehicles[slot];
             let native = original
                 .vehicles
@@ -64,6 +71,23 @@ fn kale_train_orientation_and_tiles_match_vehs() {
                 head.id,
                 unit.id
             );
+            if head.id == 1690 && (1697..=1707).contains(&unit.id) {
+                assert_eq!(native.engine_type, 35);
+                let (x, y) =
+                    openttdrs_core::vehicle_subtile_at_with_map(unit, still, Some(&state.map));
+                let p = still.physical_tile(dir);
+                let sx = i16::try_from(native.x_pos - p.x * 16).expect("subtile x");
+                let sy = i16::try_from(native.y_pos - p.y * 16).expect("subtile y");
+                assert_eq!(
+                    (x, y),
+                    (f32::from(sx), f32::from(sy)),
+                    "paused unit {}",
+                    unit.id
+                );
+                let (x, y) = (native.x_pos, native.y_pos);
+                assert_eq!(dir, openttdrs_core::DIR_W);
+                coast.push((2 * (y - x), x + y - native.z_pos));
+            }
             if unit.is_consist_head() {
                 heads += 1;
             } else {
@@ -72,6 +96,10 @@ fn kale_train_orientation_and_tiles_match_vehs() {
         }
     }
     assert_eq!((heads, followers), (151, 1543));
+    assert_eq!(coast.len(), 11);
+    for pair in coast.windows(2) {
+        assert_eq!((pair[1].0 - pair[0].0, pair[1].1 - pair[0].1), (32, 0));
+    }
     let mut turns = 0;
     for _ in 0..=500 {
         let slots = fleet.multi_unit_slots(2902).expect("train 138");

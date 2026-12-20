@@ -5407,6 +5407,17 @@ fn rail_fence_and_signal_join_the_global_viewport_sorter() {
         )
         .expect("rail detail spawn");
 
+    // DrawGroundSprite must precede all fences even when the sorter hands
+    // a nearby train the depth slot originally reserved for the fence.
+    let ground = crate::iso::ground_draw_z(3, 2, 0.02);
+    assert!(
+        world
+            .query::<&Transform>()
+            .iter(&world)
+            .any(|transform| transform.translation.z == ground),
+        "la vía plana debe participar del pase de suelo"
+    );
+
     let parents: Vec<_> = world
         .query::<&ViewportSortableParent>()
         .iter(&world)
@@ -14775,6 +14786,13 @@ fn industry_bare_land_ground_is_drawn_before_power_plant() {
             },
         )
         .expect("spawn power plant");
+
+    let (_, ground) = world
+        .query::<(&Sprite, &Transform)>()
+        .iter(&world)
+        .find(|(sprite, _)| expected_ground.matches(sprite))
+        .expect("suelo 3924");
+    assert_eq!(ground.translation.z, crate::iso::ground_draw_z(2, 2, 0.45));
 
     let sprites: Vec<_> = world.query::<&Sprite>().iter(&world).collect();
     assert_eq!(

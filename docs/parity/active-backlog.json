@@ -7,12 +7,7 @@
     "openttd_tag": "16.0",
     "openttd_commit": "c86acf0b05839aa7b973bef5f8591a60caa8a13a"
   },
-  "active_issues": [
-    632,
-    637,
-    638,
-    645
-  ],
+  "active_issues": [],
   "retired_not_planned": [
     326,
     328,

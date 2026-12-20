@@ -1590,12 +1590,9 @@ Las [pruebas de jugabilidad](parity/jugabilidad-16.md) comparan lo que tarda
 en verse una acción, el movimiento de cámara y el avance de la partida.
 Cada tarea tiene un gesto o una observación y un control independiente.
 
-| Área | Tarea y prueba de aceptación |
-| --- | --- |
-| Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
-| Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
-| Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
-| Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
+Los 36 casos de la auditoría de 16.0 tienen verificaciones documentadas.
+No quedan tareas activas en este corte. Los resultados se limitan a los
+escenarios y equipos que se detallan en cada registro.
 
 <!-- active-parity-backlog:end -->
 
@@ -1808,6 +1805,20 @@ En los [20 intentos con F1](parity/jugabilidad-16.md#pausa-con-toda-la-flota), c
 | Área | Criterio verificado |
 | --- | --- |
 | Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
+
+### Seguimiento y control en Kale
+
+Las [series de seguimiento](parity/jugabilidad-16.md#seguimiento-y-control-en-kale),
+[ventana](parity/jugabilidad-16.md#ventana-del-tren-en-movimiento) y
+[arrastre por la estación](parity/jugabilidad-16.md#arrastre-por-la-estación)
+registran posiciones, tiempos y pausas con la flota de la partida completa.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
+| Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
+| Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
+| Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
 
 ### Registro técnico de los padres retirados
 

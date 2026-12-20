@@ -114,7 +114,8 @@ def main() -> int:
         print(f"FAIL: issues cerrados usados como backlog activo: {closed_as_active}", file=sys.stderr)
         return 1
 
-    print(f"OK: backlog activo validado ({', '.join(f'#{n}' for n in sorted(expected))})")
+    issues = ", ".join(f"#{n}" for n in sorted(expected)) or "sin tareas activas"
+    print(f"OK: backlog activo validado ({issues})")
     return 0
 
 

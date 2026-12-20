@@ -1,10 +1,9 @@
 # Jugabilidad y fluidez frente a OpenTTD 16.0
 
-**Estado al 19 de diciembre de 2026** · Plan de pruebas. Las
-[tareas activas](../PARIDAD.md#jugabilidad-y-fluidez) tienen criterios
-individuales. Los márgenes de tiempo y posición son propuestas iniciales
-para contrastar con la variación del propio OpenTTD. Los apartados siguientes
-detallan las series ya medidas.
+**Resultados al 20 de diciembre de 2026** · Las
+[pruebas de la auditoría de 16.0](../PARIDAD.md#jugabilidad-y-fluidez)
+tienen criterios individuales. Los apartados siguientes detallan el entorno,
+las mediciones y los límites de cada comparación.
 
 La prueba que mejor representa la consulta del jugador es desplazar el mapa
 por una estación de Kale con todos los vehículos en marcha. Aunque el promedio
@@ -325,6 +324,158 @@ mismo binario de referencia instrumentado para el reloj.
 python3 scripts/compare_pause.py --kale --repeat 20 \
   --native "$NATIVE" --client "$CLIENT" --out kale-pause.json
 ```
+
+## Seguimiento y control en Kale
+
+La [prueba del tren 138](../../scripts/compare_kale_train_16.py) (#637 y
+#638) abre la ventana con un clic sobre la formación. Usa una copia de Kale
+que cambia únicamente la cámara de inicio, con la flota completa. Verifica la
+identidad 2902 al abrir y en cada muestra. No usa la variable de seguimiento.
+Se usaron Xvfb, Mesa llvmpipe, 640 × 480, escala normal y 30 Hz. Los dos
+motores reciben los mismos gestos con dos clics separados por 150 ms.
+
+| Acción | Motor | Mediana (ms) | p95 (ms) | Máximo (ms) | Perdidas o duplicadas |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Seguir | OpenTTD 16.0 | 20,42 | 34,90 | 35,28 | 0 |
+| Seguir | Port | 42,71 | 62,08 | 62,53 | 0 |
+| Arrastrar para soltar | OpenTTD 16.0 | 19,81 | 32,19 | 34,75 | 0 |
+| Arrastrar para soltar | Port | 52,86 | 63,74 | 64,48 | 0 |
+
+En las [20 repeticiones por motor](traces/kale-follow-16.json.xz) el clic
+único dejó el centro fijo. El doble clic mantuvo el centro sobre el tren
+durante diez segundos, con error máximo cero en 6.020 muestras de OpenTTD y
+5.908 del port. Para seguir se mide hasta el primer cuadro con seguimiento
+activo y cámara centrada en la traza del juego. Para soltar se mide hasta
+el primer cambio visible del mapa por captura X11 tras mover el ratón.
+El desplazamiento de 99 píxeles se conservó cinco segundos mientras el tren
+avanzaba. La primera repetición ya mostró un período distinto en ambos
+gestos. Las diferencias del p95 fueron 27,19 y 31,55 ms, dentro de los
+33,33 ms de margen. La demora sigue siendo perceptible.
+
+Para repetir el ensayo usar el binario nativo de las pruebas de interfaz
+con `clock.patch` y `ui.patch` y el cliente compilado en release.
+
+```sh
+xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" \
+  python3 scripts/compare_kale_train_16.py --action follow \
+  --native "$NATIVE" --client "$CLIENT" --out kale-follow.json
+```
+
+## Ventana del tren en movimiento
+
+Para #645 se midió la [barra de título del tren](traces/kale-window-16.json.xz)
+en tres arrastres de un segundo. El puntero avanza cinco píxeles cada 1/60 s.
+Cada registro asocia el borde visto en pantalla al movimiento que lo produjo
+y guarda la separación con el puntero en ese instante. La ventana se soltó
+con la partida en marcha. Para el caso en que el último movimiento y el fin
+del arrastre lleguen juntos, una [prueba del cliente](../../crates/openttdrs-client/src/ui/floating_window.rs)
+comprueba también la posición persistida.
+
+| Motor | Cuadros con movimiento | Mediana (ms) | p95 (ms) | Máximo (ms) | Desplazamiento al soltar |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OpenTTD 16.0 | 93 | 45,27 | 49,81 | 64,86 | 300, 300, 300 px |
+| Port | 92 | 36,18 | 48,65 | 54,53 | 300, 300, 300 px |
+
+En ambos motores la separación máxima fue de 10, 15 y 10 píxeles. La cámara
+quedó fija. El primer movimiento visible de cada recorrido llegó dentro del
+mismo período de pantalla en los dos juegos. La prueba usa el color BGR
+exacto del título en la GPU. En el port es (71, 61, 158) con RADV y
+(72, 61, 158) con llvmpipe. Esta diferencia de redondeo no cambia la
+coordenada que se mide.
+
+### Entorno de las pruebas aceleradas
+
+Se usaron Ryzen 5 9600X y Radeon RX 7600, Linux, Mesa, un Weston sin
+escritorio con Xwayland y DRI3, 640 × 480 a 30 Hz, VSync desactivado,
+OpenTTD 16.0 con SDL OpenGL y el port con Vulkan. El
+[lanzador](../../scripts/run_kale_gpu.py) crea una pantalla aislada para
+ambos programas, con autorización temporal y sin conexiones TCP. Requiere
+Weston con el módulo kiosk, Xwayland, xauth, xdpyinfo, XTest, XDamage y los
+requisitos de Python indicados arriba. La lectura de píxeles mide cuándo se
+actualiza la imagen en el servidor X. No incluye el tiempo de respuesta de un
+monitor físico.
+
+```sh
+python3 scripts/run_kale_gpu.py --action window --native "$NATIVE" \
+  --client "$CLIENT" --out kale-window.json
+```
+
+Se fijó `DRI_PRIME='1!'` para seleccionar la tarjeta dedicada de esta máquina
+y `taskset -c 0-4,6-10` para los dos juegos. Verificar el dispositivo que
+imprime Weston al inicio en equipos con más de una GPU. Las series de
+ventana y arrastre de mapa usan el binario de `ac07b1a1`. La serie anterior
+de seguimiento usa el de `ed6fe373`, antes de diferir la consulta de andenes
+y de procesar el último movimiento al soltar el título.
+
+### Control visual después del cambio de tráfico
+
+Se repitieron los 26 controles de la [costa](vagones-kale-16.md) con
+`ac07b1a1`. En las seis escalas coincidieron todos los objetos comprobados.
+Frente a `45eee271`, las tomas sin interfaz fueron idénticas salvo 47 píxeles
+en la escala 4, fuera de los objetos medidos. Al repetir la captura con ambas
+versiones se obtuvieron las dos mismas imágenes en cada una. Se conserva
+esta variación de las capturas en el diagnóstico.
+
+## Arrastre por la estación
+
+En #632 se usó el mismo entorno acelerado que para la ventana. Cada
+[recorrido registrado](traces/kale-drag-16.json.xz) dura 30 segundos a
+velocidad normal y se repite en pausa. Hay tres recorridos por estado y
+motor. Cada uno contiene 1.800 movimientos de ratón, con cambios de sentido
+cada 1,5 s. Todos terminaron con la cámara en (−2442, −4960,5) y zoom normal.
+Se comparó el p99 de cada serie y se tomó la mediana de los tres p99.
+
+| Estado | Motor | Mediana de p99 (ms) | Mayor intervalo (ms) | Intervalos de más de 100 ms | Ticks por recorrido |
+| --- | --- | ---: | ---: | ---: | --- |
+| En marcha | OpenTTD 16.0 | 66,77 | 67,82 | 0 | 1123, 1123, 1124 |
+| En marcha | Port | 67,30 | 82,28 | 0 | 1124, 1123, 1123 |
+| En pausa | OpenTTD 16.0 | 34,41 | 36,62 | 0 | 0, 0, 0 |
+| En pausa | Port | 66,97 | 69,18 | 0 | 0, 0, 0 |
+
+La primera diferencia de período aparece en la muestra 1 en marcha y en
+la 23 en pausa. En pausa la diferencia de p99 es de 32,56 ms, cerca del
+límite de 33,33 ms. Se mantuvieron los 60 intervalos de más de 55 ms del
+port en pausa, uno por inversión de sentido. También aparecen 20 en cada
+una de las dos últimas pasadas de OpenTTD en marcha, igualmente próximos a
+los giros. El [comparador](../../scripts/compare_kale_drag.py) mide cambios
+en el terreno de la estación. Si en un giro se vuelve a dibujar la misma
+posición, registra un intervalo más largo hasta el siguiente desplazamiento
+visible. El resultado no garantiza 30 FPS constantes.
+
+Con Xvfb y llvmpipe en la etapa anterior (`ed6fe373`), el port registró
+un intervalo de 112,92 ms en la primera pasada en marcha, en el cambio
+visible 560. En esa configuración el criterio de #632 falló. El p95 de
+la barra de título también superó el margen (74,44 frente a 15,43 ms).
+Las pruebas en la GPU repiten ambos motores desde cero. No se mezclaron
+los tiempos de referencia entre pantallas ni se ampliaron los márgenes.
+
+### Cambios en la simulación
+
+Las señales y los pasos a nivel consultan un índice de las posiciones
+actuales de las unidades del tren. Tras mover o invertir una formación,
+el siguiente vehículo ve la nueva posición de cada vagón. Si hay varios
+trenes en la misma casilla se conserva el orden del SAV. Para cadenas
+incompletas o una locomotora larga con cola implícita se conserva la
+consulta de la huella completa. La asignación de andenes prepara la
+ocupación y las reservas al consultar el primer candidato de esa pasada.
+
+La [prueba diferencial de tráfico](../../crates/openttdrs-core/src/rail_signals/routing/tests.rs)
+comparó la vía bloqueada y la posibilidad de un encuentro de frente en
+3.171 casos (151 trenes y 21 observaciones de la partida hasta el tick
+relativo 200). Las decisiones coincidieron con la implementación anterior.
+Esta prueba aísla la optimización. La geometría ferroviaria se contrasta
+por separado con [los registros de OpenTTD](vagones-kale-16.md).
+
+```sh
+python3 scripts/run_kale_gpu.py --action drag --native "$NATIVE" \
+  --client "$CLIENT" --out kale-drag.json
+cargo test --profile ci -p openttdrs-core --lib \
+  kale_traffic_matches_full_fleet_queries_during_motion -- --ignored
+python3 scripts/test_kale_gameplay_traces.py
+```
+
+La última orden vuelve a calcular los resultados con las series incluidas
+en el repositorio. Funciona sin el SAV externo y sin sesión gráfica.
 
 ## Qué medir primero
 

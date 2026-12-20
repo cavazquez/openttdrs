@@ -1,0 +1,50 @@
+--- a/src/video/video_driver.cpp
++++ b/src/video/video_driver.cpp
+@@ -23,3 +23,8 @@
+ #include "../window_gui.h"
+ #include "../viewport_func.h"
++#include "../company_base.h"
++#include "../company_func.h"
++#include "../vehicle_base.h"
++#include "../rail_map.h"
++#include "../tilehighlight_func.h"
+ #include "video_driver.hpp"
+@@ -161,0 +167,38 @@
++				if (std::getenv("OPENTTDRS_CLOCK_UI") != nullptr && _game_mode == GameMode::Normal) {
++					auto number = [](WindowClass cls) -> int32_t {
++						const Window *win = FindWindowByClass(cls);
++						return win == nullptr ? -1 : static_cast<int32_t>(win->window_number);
++					};
++					const Company *co = Company::GetIfValid(_local_company);
++					if (Map::SizeX() == 64 && Map::SizeY() == 64 && co != nullptr) {
++						unsigned mask = 0, orders = 0;
++						for (unsigned x = 12; x < 24; ++x) {
++							const auto tile = TileXY(x, 42);
++							if (IsPlainRailTile(tile) && GetTrackBits(tile).base() == 1) mask |= 1u << (x - 12);
++						}
++						for (const Vehicle *v : Vehicle::Iterate()) orders += v->GetNumOrders();
++						fmt::print(stderr, "RAIL,{},{},{},{},{}\n", mask, static_cast<int64_t>(co->money), orders, number(WindowClass::BuildToolbar) != -1, _thd.place_mode != HT_NONE);
++					}
++					if (number(WindowClass::TrainList) != -1) {
++						uint32_t count = 0, first = UINT32_MAX, unit = UINT32_MAX;
++						for (const Vehicle *head : Vehicle::Iterate()) {
++							if (head->type != VehicleType::Train || head->owner != _local_company || !head->IsPrimaryVehicle()) continue;
++							++count;
++							if (head->unitnumber < unit) {
++								unit = head->unitnumber;
++								first = head->index.base();
++							}
++						}
++						fmt::print(stderr, "FLEET,{},{},{},{}\n", _local_company.base(), count, unit, first);
++					}
++					const int32_t id = number(WindowClass::VehicleView);
++					if (id >= 0) {
++						const Vehicle *viewed = Vehicle::Get(VehicleID(id))->GetMovingFront();
++						int x = viewed->x_pos, y = viewed->y_pos, z = viewed->z_pos;
++						fmt::print(stderr, "TRAIN,{},{},{},{},{},{},{},{}\n", id, viewed->unitnumber, viewed->cur_speed, (y-x)*2, z-x-y, vp.scrollpos_x / 4.0 + vp.width / 2.0, -vp.scrollpos_y / 4.0 - vp.height / 2.0, 0);
++					}
++					const int32_t edit = number(WindowClass::VehicleOrders);
++					const Vehicle *v = edit < 0 ? nullptr : Vehicle::GetIfValid(VehicleID(edit));
++					const Order *last = v == nullptr || v->GetNumOrders() == 0 ? nullptr : v->GetOrder(v->GetNumOrders() - 1);
++					fmt::print(stderr, "UI,{},{},{},{},{},{},{},{}\n", id, number(WindowClass::StationView), number(WindowClass::TrainList) != -1, vp.follow_vehicle == VehicleID::Invalid() ? -1 : static_cast<int32_t>(vp.follow_vehicle.base()), edit, v == nullptr ? 0 : v->GetNumOrders(), last == nullptr ? -1 : static_cast<int32_t>(last->GetDestination().base()), _local_company.base());
++				}

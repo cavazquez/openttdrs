@@ -209,6 +209,23 @@ pub(crate) struct VehicleListCache {
     rows: Vec<(u32, String, u32, u16, i32, i32, String)>,
 }
 
+pub(crate) fn unit_display_name(vehicle: &Vehicle, sim: &SimWorld) -> String {
+    let name = vehicle
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            openttdrs_core::engine_for_vehicle_catalog(&sim.state.engine_catalog, vehicle)
+                .name
+                .as_str()
+        });
+    if vehicle.unit_number == 0 {
+        return vehicle.display_name_with_catalog(&sim.state.engine_catalog);
+    }
+    format!("{name} #{}", vehicle.unit_number)
+}
+
 pub(crate) fn setup_vehicle_list(mut commands: Commands, asset_server: Res<AssetServer>) {
     let asset_server = &*asset_server;
     let (_root, content) = spawn_floating_window(

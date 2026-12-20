@@ -82,7 +82,8 @@ pub(crate) struct RailSignalGhostPreviewParams<'w, 's> {
 /// Agruparlos evita ampliar todavía más la firma del sistema ECS y permite
 /// reutilizar la misma caché que usa el render del mapa.
 #[derive(SystemParam)]
-pub(crate) struct PreviewNewGrfResources<'w> {
+pub(crate) struct PreviewNewGrfResources<'w, 's> {
+    rail_highlight: Local<'s, Option<Handle<Image>>>,
     pub images: ResMut<'w, Assets<Image>>,
     pub action5_sprites: ResMut<'w, crate::render::NewGrfAction5SpriteCache>,
     pub road_sprites: ResMut<'w, crate::render::NewGrfRoadSpriteCache>,

@@ -17,6 +17,7 @@ use crate::ui::{
 };
 
 mod vehicle_follow;
+pub(crate) use vehicle_follow::FollowVehicle;
 
 /// Zoom con teclado (+/-): fracción de `scale` por segundo al mantener pulsado.
 const ZOOM_KEY_RATE: f32 = 3.5;

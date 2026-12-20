@@ -10,7 +10,7 @@ use crate::simulation::SimClock;
 use std::io::{BufWriter, Write};
 
 #[derive(Resource)]
-struct FollowVehicle(u32);
+pub(crate) struct FollowVehicle(pub(crate) u32);
 
 #[derive(Resource)]
 struct FollowTrace {

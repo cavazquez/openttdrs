@@ -44,7 +44,7 @@ pub(crate) fn spawn_preview_plan(
     station_state: &StationBuildState,
     action: crate::ui::toolbar::BuildMenuAction,
     anim_cursor_frame: u8,
-    preview_newgrf: &mut PreviewNewGrfResources<'_>,
+    preview_newgrf: &mut PreviewNewGrfResources<'_, '_>,
     world_assets: Option<&WorldAssets>,
     bridge_type: openttdrs_core::BridgeType,
 ) {
@@ -465,7 +465,7 @@ fn spawn_tile_preview(
     anim_cursor_frame: u8,
     custom_depot_def: Option<&openttdrs_core::RoadTypeDef>,
     newgrf_stack: &[openttdrs_core::NewGrfEntry],
-    preview_newgrf: &mut PreviewNewGrfResources<'_>,
+    preview_newgrf: &mut PreviewNewGrfResources<'_, '_>,
 ) {
     let coord = tile_plan.coord;
     let (px, py) = (coord.x, coord.y);
@@ -508,7 +508,30 @@ fn spawn_tile_preview(
             tileh,
             rail_type,
         } => {
-            if let Some(atlas) = atlas {
+            if *tileh == 0
+                && matches!(*bits, crate::sprites::RAIL_TB_X | crate::sprites::RAIL_TB_Y)
+                && matches!(
+                    action,
+                    crate::ui::toolbar::BuildMenuAction::Rail
+                        | crate::ui::toolbar::BuildMenuAction::RailX
+                        | crate::ui::toolbar::BuildMenuAction::RailY
+                )
+            {
+                let handle = preview_newgrf
+                    .rail_highlight
+                    .get_or_insert_with(|| preview_newgrf.images.add(straight_rail_highlight()));
+                let mut sprite = Sprite::from_image(handle.clone());
+                sprite.flip_x = *bits == crate::sprites::RAIL_TB_Y;
+                if !tile_plan.valid {
+                    sprite.color = Color::srgb(1., 0.18, 0.16);
+                }
+                let center = tile_pos_half(px, py, base_z, 3., 16.);
+                commands.spawn((
+                    BuildGhostPreview,
+                    sprite,
+                    Transform::from_translation(center),
+                ));
+            } else if let Some(atlas) = atlas {
                 spawn_rail_ghost_preview(
                     commands,
                     atlas,
@@ -633,6 +656,34 @@ struct RailGhostSpawn {
     bits: u8,
     valid: bool,
     rail_type: openttdrs_core::RailType,
+}
+
+/// Dos carriles claros alineados con la diagonal isométrica. El terreno
+/// queda visible hasta soltar el ratón. La misma máscara sirve para ambos ejes.
+fn straight_rail_highlight() -> Image {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let mut pixels = vec![0_u8; 40 * 32 * 4];
+    for col in 0_usize..32 {
+        for rail in [0, 6] {
+            let x = col + rail + 1;
+            let y = 16 + 4 - col.div_ceil(2) + rail / 2;
+            for (row, shade) in [148, 216, 216, 148].into_iter().enumerate() {
+                let i = ((y + row) * 40 + x) * 4;
+                pixels[i..i + 4].copy_from_slice(&[shade, shade, shade, 255]);
+            }
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: 40,
+            height: 32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        default(),
+    )
 }
 
 /// Spawn overlay de vía ferroviaria.

@@ -352,9 +352,11 @@ impl Plugin for ToolbarUiPlugin {
                 Update,
                 (
                     update_cursor_tile,
+                    // Paint the selection computed for this input, including
+                    // a release or cancellation in the current frame.
+                    handle_tile_click,
                     update_build_ghost_preview,
                     lerp_ghost_previews,
-                    handle_tile_click,
                 )
                     .chain()
                     .after(sync_build_pointer_modifiers)

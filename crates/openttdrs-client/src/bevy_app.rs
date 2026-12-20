@@ -76,9 +76,10 @@ pub(crate) enum UpdateSet {
     Status,
     Visuals,
     Camera,
-    /// Remap / refresh de sprites de mapa tras actualizar la cámara (#124).
-    RenderRefresh,
+    /// Las órdenes de construcción actualizan el mapa en el mismo cuadro.
     Ui,
+    /// Reconstruir los sprites con la cámara y las obras ya actualizadas.
+    RenderRefresh,
 }
 
 /// Resolución solicitada para un screenshot reproducible, si es válida.
@@ -242,8 +243,8 @@ pub(crate) fn build_client_app(
             UpdateSet::Status,
             UpdateSet::Visuals,
             UpdateSet::Camera,
-            UpdateSet::RenderRefresh,
             UpdateSet::Ui,
+            UpdateSet::RenderRefresh,
         )
             .chain(),
     );
@@ -405,15 +406,16 @@ mod tests {
             UpdateSet::Status,
             UpdateSet::Visuals,
             UpdateSet::Camera,
-            UpdateSet::RenderRefresh,
             UpdateSet::Ui,
+            UpdateSet::RenderRefresh,
         ];
         let camera = order.iter().position(|s| *s == UpdateSet::Camera).unwrap();
         let refresh = order
             .iter()
             .position(|s| *s == UpdateSet::RenderRefresh)
             .unwrap();
-        assert!(refresh > camera, "remap debe ir tras la cámara (#124)");
+        let ui = order.iter().position(|s| *s == UpdateSet::Ui).unwrap();
+        assert!(camera < ui && ui < refresh);
     }
 
     #[test]

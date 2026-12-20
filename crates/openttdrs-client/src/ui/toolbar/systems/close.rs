@@ -116,6 +116,11 @@ pub(crate) fn handle_ingame_escape(
         &order_state,
         &industry_panel,
     ) {
+        // ResetObjectToPlace conserva la barra de ferrocarril al cancelar el
+        // trazado. El botón de cierre de la barra sí debe ocultarla.
+        let keep_rail = drag_state.armed
+            && tool_state.active_tool == Some(crate::ui::BuildMenuAction::Rail)
+            && toolbar_state.active_group == Some(crate::ui::toolbar::ToolbarGroup::Rail);
         cancel_ingame_placement(
             &mut toolbar_state,
             &mut tool_state,
@@ -125,6 +130,9 @@ pub(crate) fn handle_ingame_escape(
             &mut industry_panel,
             &mut station_state,
         );
+        if keep_rail {
+            toolbar_state.active_group = Some(crate::ui::toolbar::ToolbarGroup::Rail);
+        }
         return;
     }
     if close_top_visible_floating_window(&mut windows_q, &mut closed) {
@@ -219,6 +227,33 @@ mod tests {
             world.resource::<NextState<ClientScreen>>(),
             NextState::Unchanged
         ));
+    }
+
+    #[test]
+    fn escape_during_rail_drag_clears_pending_track_but_keeps_rail_toolbar() {
+        use crate::ui::toolbar::ToolbarGroup;
+        let mut world = escape_test_world();
+        world.resource_mut::<UiToolState>().active_tool = Some(crate::ui::BuildMenuAction::Rail);
+        world.resource_mut::<ToolbarState>().active_group = Some(ToolbarGroup::Rail);
+        world.insert_resource(DragBuildState {
+            armed: true,
+            start_tile: Some((12, 42)),
+            last_tile: Some((19, 42)),
+            pending_tiles: (12..20).map(|x| (x, 42)).collect(),
+            ..Default::default()
+        });
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        world.run_system_once(handle_ingame_escape).unwrap();
+        assert_eq!(
+            world.resource::<ToolbarState>().active_group,
+            Some(ToolbarGroup::Rail)
+        );
+        assert!(world.resource::<UiToolState>().active_tool.is_none());
+        let drag = world.resource::<DragBuildState>();
+        assert!(!drag.armed && drag.pending_tiles.is_empty());
+        assert!(drag.start_tile.is_none() && drag.last_tile.is_none());
     }
 
     #[test]

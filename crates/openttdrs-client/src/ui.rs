@@ -5,6 +5,8 @@ use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::EditableText;
 
+mod gameplay_trace;
+pub(crate) use gameplay_trace::trace_gameplay;
 mod interaction;
 mod lifecycle;
 mod plugins;

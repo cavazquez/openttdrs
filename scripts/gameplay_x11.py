@@ -23,6 +23,8 @@ class Session:
         hz=30,
         save=None,
         center="0,-2006",
+        quick_save=False,
+        trace_ui=False,
         language=None,
     ):
         self.folder = tempfile.TemporaryDirectory()
@@ -38,6 +40,7 @@ class Session:
         self.views = []
         self.last_view = None
         self.draws = []
+        self.events = {}
         self.proc = clock.launch(
             binary,
             native,
@@ -45,6 +48,8 @@ class Session:
             Path(self.folder.name),
             save or clock.SAVE,
             center,
+            quick_save,
+            trace_ui,
             language,
         )
         self.io = threading.Thread(target=self.read, daemon=True)
@@ -61,6 +66,9 @@ class Session:
             elif line.startswith("VIEW,"):
                 self.last_view = tuple(map(float, line.split(",")[1:]))
                 self.views.append((now, self.last_view))
+            elif line.startswith(("RAIL,", "UI,", "TRAIN,", "FLEET,")):
+                key, *fields = line.split(",")
+                self.events.setdefault(key, []).append((now, fields))
             else:
                 self.buf.append(line)
 

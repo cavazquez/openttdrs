@@ -102,7 +102,11 @@ def window_check(path):
             np.all(edges == border)
             and np.any(np.all(pixels[320:336, :250] == border, axis=(1, 2)))
         ),
-        sky_pixels=int(mask(pixels[116:198, 10:228], [(56, 97, 133)]).sum()),
+        # Cunfingway is entirely inside the map. Neither the previous blue
+        # nor the black clear colour may show through the ground here.
+        exposed_background=int(
+            mask(pixels[116:198, 10:228], [(56, 97, 133), (0, 0, 0)]).sum()
+        ),
     )
 
 
@@ -133,7 +137,7 @@ def main():
         == 0
         for row in (report["native"], report["client"])
     ) and report["window"] == dict(
-        actions_visible=True, frame_intact=True, sky_pixels=0
+        actions_visible=True, frame_intact=True, exposed_background=0
     )
     print(report)
     (args.out / "result.json").write_text(json.dumps(report, indent=2) + "\n")

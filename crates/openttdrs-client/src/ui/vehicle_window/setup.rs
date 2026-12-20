@@ -51,7 +51,8 @@ pub(crate) fn setup_vehicle_window(
         Camera {
             order: -3,
             is_active: false,
-            clear_color: ClearColorConfig::Custom(Color::srgb(0.22, 0.38, 0.52)),
+            // El exterior del mapa debe coincidir con la cámara principal.
+            clear_color: ClearColorConfig::Custom(Color::BLACK),
             ..default()
         },
         RenderTarget::from(rt_handle.clone()),
@@ -59,7 +60,7 @@ pub(crate) fn setup_vehicle_window(
         Projection::Orthographic(OrthographicProjection {
             scale: PREVIEW_SCALE,
             // La cámara sigue al tren en z=999. La proyección 2D por defecto
-            // recorta el suelo en z=-100 y deja las vías sobre el fondo azul.
+            // recorta el suelo en z=-100 y deja las vías sobre el fondo.
             near: WORLD_CAMERA_NEAR,
             far: WORLD_CAMERA_FAR,
             ..OrthographicProjection::default_2d()
@@ -387,4 +388,35 @@ fn spawn_vehicle_icon(
             ));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn vehicle_preview_keeps_world_depth_and_black_outside_the_map() -> Result<(), String> {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Image>()
+            .init_asset::<Font>();
+        let world = app.world_mut();
+        world
+            .run_system_once(setup_vehicle_window)
+            .map_err(|error| error.to_string())?;
+        let mut cameras =
+            world.query_filtered::<(&Camera, &Projection), With<VehicleWindowPreviewCamera>>();
+        let (camera, projection) = cameras.single(world).map_err(|error| error.to_string())?;
+        assert!(
+            matches!(camera.clear_color, ClearColorConfig::Custom(color) if color == Color::BLACK)
+        );
+        let Projection::Orthographic(projection) = projection else {
+            panic!("el visor de vehículo debe ser ortográfico");
+        };
+        assert_eq!(projection.near, WORLD_CAMERA_NEAR);
+        assert_eq!(projection.far, WORLD_CAMERA_FAR);
+        Ok(())
+    }
 }

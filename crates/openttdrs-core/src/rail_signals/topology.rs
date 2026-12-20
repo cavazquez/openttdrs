@@ -30,11 +30,32 @@ fn vanilla_tunnel_exit_from_entry(
 
 #[must_use]
 pub(crate) fn rail_neighbors(map: &Map, cur: TileCoord, prev: Option<TileCoord>) -> Vec<TileCoord> {
+    let mut out = Vec::new();
+    visit_rail_neighbors(map, cur, prev, |n| out.push(n));
+    out
+}
+
+/// The traffic lookahead stops at a branch and never returns along the
+/// incoming track. Avoid building two vectors per tile of the 64-tile walk.
+pub(super) fn sole_rail_exit(map: &Map, cur: TileCoord, prev: TileCoord) -> Option<TileCoord> {
+    let mut first = None;
+    let mut branched = false;
+    visit_rail_neighbors(map, cur, Some(prev), |n| {
+        branched |= first.replace(n).is_some();
+    });
+    if branched { None } else { first }
+}
+
+fn visit_rail_neighbors(
+    map: &Map,
+    cur: TileCoord,
+    prev: Option<TileCoord>,
+    mut visit: impl FnMut(TileCoord),
+) {
     let tb = rail_traversal_bits(map, cur);
     if tb == 0 {
-        return Vec::new();
+        return;
     }
-    let mut out = Vec::new();
     for dir in 0..4u8 {
         let (dx, dy) = diag_dir_offset(dir);
         let next = TileCoord::new(cur.x + dx, cur.y + dy);
@@ -46,21 +67,20 @@ pub(crate) fn rail_neighbors(map: &Map, cur: TileCoord, prev: Option<TileCoord>)
         }
         let entry = opposite_dir(dir);
         if rail_traversal_bits(map, next) & rail_bits_touching_side(entry) != 0 {
-            out.push(next);
+            visit(next);
         }
     }
     if map.get_kind(cur) == Some(TileKind::RailBridge)
         && let Some(other) = crate::rail_bridge_other_end(map, cur)
         && prev != Some(other)
     {
-        out.push(other);
+        visit(other);
     }
     if let Some(other) = vanilla_tunnel_exit_from_entry(map, cur, prev)
         && prev != Some(other)
     {
-        out.push(other);
+        visit(other);
     }
-    out
 }
 
 #[must_use]

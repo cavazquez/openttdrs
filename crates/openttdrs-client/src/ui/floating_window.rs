@@ -596,8 +596,7 @@ impl Plugin for FloatingWindowPlugin {
             .add_systems(
                 Update,
                 (
-                    begin_window_drag,
-                    drag_floating_windows,
+                    (begin_window_drag, drag_floating_windows).chain(),
                     update_focused_window_style,
                     (begin_window_resize, resize_floating_windows).chain(),
                     close_window_buttons.before(crate::ui::vehicle_list::vehicle_list_on_closed),
@@ -613,8 +612,7 @@ impl Plugin for FloatingWindowPlugin {
             .add_systems(
                 Update,
                 (
-                    begin_window_drag,
-                    drag_floating_windows,
+                    (begin_window_drag, drag_floating_windows).chain(),
                     update_focused_window_style,
                     (begin_window_resize, resize_floating_windows).chain(),
                     close_window_buttons,
@@ -1454,9 +1452,45 @@ fn drag_floating_windows(
     let Some(entity) = drag.window else {
         return;
     };
-    if !mouse.pressed(MouseButton::Left) {
-        if let Ok((win, node, _)) = windows_q.get(entity)
-            && let (Val::Px(x), Val::Px(y)) = (node.left, node.top)
+    let Ok((win, mut node, computed)) = windows_q.get_mut(entity) else {
+        drag.window = None;
+        return;
+    };
+    // El último movimiento y la liberación pueden llegar en el mismo
+    // cuadro. Aplicar esa posición antes de persistir la ventana. Si sólo
+    // se perdió el foco, conservar la última coordenada válida.
+    let pressed = mouse.pressed(MouseButton::Left);
+    if (pressed || mouse.just_released(MouseButton::Left))
+        && let Ok(window) = primary.single()
+        && let Some(cursor) = window.cursor_position()
+    {
+        let window_size = computed.map_or_else(
+            || {
+                let w = match node.width {
+                    Val::Px(v) => v,
+                    _ => MIN_WINDOW_WIDTH,
+                };
+                let h = match node.height {
+                    Val::Px(v) => v,
+                    _ => MIN_WINDOW_HEIGHT,
+                };
+                Vec2::new(w, h)
+            },
+            bevy::ui::ComputedNode::size,
+        );
+        let pos = drag_window_position(
+            cursor,
+            drag.grab_offset,
+            Vec2::new(window.width(), window.height()),
+            window_size,
+        );
+        if (node.left, node.top) != (Val::Px(pos.x), Val::Px(pos.y)) {
+            node.left = Val::Px(pos.x);
+            node.top = Val::Px(pos.y);
+        }
+    }
+    if !pressed {
+        if let (Val::Px(x), Val::Px(y)) = (node.left, node.top)
             && let Some(prefs) = prefs.as_deref_mut()
         {
             let size = match (node.width, node.height) {
@@ -1466,40 +1500,7 @@ fn drag_floating_windows(
             prefs.set_window_layout_by_key(win.id.storage_key(), Vec2::new(x, y), size);
         }
         drag.window = None;
-        return;
     }
-    let Ok(window) = primary.single() else {
-        return;
-    };
-    let Some(cursor) = window.cursor_position() else {
-        return;
-    };
-    let Ok((_, mut node, computed)) = windows_q.get_mut(entity) else {
-        drag.window = None;
-        return;
-    };
-    let window_size = computed.map_or_else(
-        || {
-            let w = match node.width {
-                Val::Px(v) => v,
-                _ => MIN_WINDOW_WIDTH,
-            };
-            let h = match node.height {
-                Val::Px(v) => v,
-                _ => MIN_WINDOW_HEIGHT,
-            };
-            Vec2::new(w, h)
-        },
-        bevy::ui::ComputedNode::size,
-    );
-    let pos = drag_window_position(
-        cursor,
-        drag.grab_offset,
-        Vec2::new(window.width(), window.height()),
-        window_size,
-    );
-    node.left = Val::Px(pos.x);
-    node.top = Val::Px(pos.y);
 }
 
 fn update_focused_window_style(
@@ -1857,6 +1858,81 @@ mod tests {
             Vec2::new(250.0, 134.0),
         );
         assert_eq!(pos, Vec2::new(260.0, 190.0));
+    }
+
+    #[test]
+    fn dragging_the_title_applies_the_last_motion_before_saving_on_release() {
+        let mut app = App::new();
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        app.insert_resource(mouse)
+            .init_resource::<ClientPreferences>()
+            .init_resource::<WindowZCounter>()
+            .insert_resource(State::new(ClientScreen::InGame))
+            .init_resource::<WindowDragState>()
+            .add_systems(Update, (begin_window_drag, drag_floating_windows).chain());
+        let mut window = Window {
+            resolution: (640, 480).into(),
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(130.0, 178.0)));
+        let primary = app.world_mut().spawn((window, PrimaryWindow)).id();
+        let id = FloatingWindowId::Vehicle;
+        let panel = app
+            .world_mut()
+            .spawn((
+                FloatingWindow {
+                    id,
+                    key: WindowKey {
+                        class: id,
+                        instance: 2902,
+                    },
+                },
+                GlobalZIndex(4),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(40.0),
+                    top: Val::Px(170.0),
+                    width: Val::Px(240.0),
+                    height: Val::Px(102.0),
+                    ..default()
+                },
+            ))
+            .id();
+        app.world_mut().spawn((
+            FloatingWindowTitleBar,
+            UiInteraction::Pressed,
+            ChildOf(panel),
+        ));
+        app.update();
+        assert_eq!(
+            app.world().resource::<WindowDragState>().window,
+            Some(panel)
+        );
+        // Una muestra intermedia y luego un movimiento adicional junto al botón.
+        for x in [420.0, 430.0] {
+            app.world_mut()
+                .get_mut::<Window>(primary)
+                .expect("window")
+                .set_cursor_position(Some(Vec2::new(x, 178.0)));
+            if x == 430.0 {
+                app.world_mut()
+                    .resource_mut::<ButtonInput<MouseButton>>()
+                    .release(MouseButton::Left);
+            }
+            app.update();
+            assert_eq!(
+                app.world().get::<Node>(panel).expect("node").left,
+                Val::Px(x - 90.0)
+            );
+        }
+        assert_eq!(app.world().resource::<WindowDragState>().window, None);
+        assert_eq!(
+            app.world()
+                .resource::<ClientPreferences>()
+                .window_layout_by_key(id.storage_key()),
+            Some((Vec2::new(340.0, 170.0), Some(Vec2::new(240.0, 102.0))))
+        );
     }
 
     #[test]

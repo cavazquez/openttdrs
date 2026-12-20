@@ -1,6 +1,7 @@
 //! Costes YAPF y predicates de tráfico / espera ante señales.
 
 use crate::fleet_index::FleetIndex;
+use crate::ground_crash::TrainCrashIndex;
 use crate::map::{Map, TileCoord, TileKind, opposite_diag_dir as opposite_dir};
 use crate::vehicle::{Vehicle, VehicleKind};
 
@@ -10,7 +11,7 @@ use super::encoding::{
 };
 use super::encoding::{signal_exit_dir, signal_track_for_bit};
 use super::rail_tile_is_signals;
-use super::topology::{block_is_occupied_by_trains, dir_from_to, rail_block_ahead, rail_neighbors};
+use super::topology::{block_is_occupied_by_trains, dir_from_to, rail_block_ahead, sole_rail_exit};
 
 /// Resultado de evaluar señales al planificar ruta (YAPF `SignalCost` simplificado).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,48 +535,116 @@ pub fn train_blocked_by_traffic_indexed(
         }
     }
 
+    traffic_ahead(map, vehicle, next, |pos| {
+        foreign_heads.clone().find(|v| v.pos == pos)
+    })
+    .blocked
+}
+
+#[derive(Default)]
+struct TrafficAhead {
+    blocked: bool,
+    head_on: bool,
+}
+
+fn traffic_ahead<'a>(
+    map: &Map,
+    vehicle: &Vehicle,
+    next: TileCoord,
+    head_at: impl Fn(TileCoord) -> Option<&'a Vehicle>,
+) -> TrafficAhead {
     let mut prev = vehicle.pos;
     let mut cur = next;
-    for dist in 0..64u8 {
-        if let Some(other) = foreign_heads.clone().find(|v| v.pos == cur) {
-            if !other.running {
-                return true;
-            }
-            if let Some(other_next) = other.movement_target() {
-                // Frente a frente: bloquear a cualquier distancia.
-                if other_next == prev || other_next == vehicle.pos {
-                    return true;
-                }
-                // Misma dirección: solo evitar embestir de cerca (no deadlock a 50 teselas).
-                return dist < 2;
-            }
-            return true;
+    for dist in 0..64 {
+        if let Some(other) = head_at(cur) {
+            let other_next = other.movement_target();
+            let head_on = other_next == Some(prev) || other_next == Some(vehicle.pos);
+            return TrafficAhead {
+                blocked: !other.running || other_next.is_none() || head_on || dist < 2,
+                head_on,
+            };
         }
-
-        let neighbors = rail_neighbors(map, cur, Some(prev));
-        let continuations: Vec<_> = neighbors.into_iter().filter(|n| *n != prev).collect();
-        if continuations.len() != 1 {
+        let Some(exit) = sole_rail_exit(map, cur, prev) else {
             break;
-        }
+        };
         prev = cur;
-        cur = continuations[0];
+        cur = exit;
     }
-    false
+    TrafficAhead::default()
+}
+
+/// Only actual heads participate in the lookahead. All foreign wagons count
+/// on the next tile and on occupied non-depot tiles behind the head.
+pub(crate) fn train_blocked_by_traffic_live(
+    map: &Map,
+    vehicles: &[Vehicle],
+    vehicle: &Vehicle,
+    fleet: &FleetIndex,
+    trains: &TrainCrashIndex,
+) -> bool {
+    if !trains.covers_traffic(fleet) {
+        return train_blocked_by_traffic_indexed(map, vehicles, vehicle, fleet);
+    }
+    if vehicle.kind != VehicleKind::Train || !vehicle.running || !vehicle.is_consist_head() {
+        return false;
+    }
+    let Some(next) = vehicle.movement_target() else {
+        return false;
+    };
+    let foreign_unit = |pos| {
+        trains
+            .at(pos)
+            .iter()
+            .any(|&slot| fleet.head_id(vehicles[slot].id) != Some(vehicle.id))
+    };
+    if foreign_unit(next)
+        || (map.get_kind(vehicle.pos) != Some(TileKind::RailDepot)
+            && foreign_head_at(trains, vehicles, vehicle.id, vehicle.pos).is_some())
+    {
+        return true;
+    }
+    if let Some(slots) = fleet.multi_unit_slots(vehicle.id)
+        && slots.iter().any(|&slot| {
+            let pos = vehicles[slot].pos;
+            pos != vehicle.pos
+                && map.get_kind(pos) != Some(TileKind::RailDepot)
+                && foreign_unit(pos)
+        })
+    {
+        return true;
+    }
+    traffic_ahead(map, vehicle, next, |pos| {
+        foreign_head_at(trains, vehicles, vehicle.id, pos)
+    })
+    .blocked
+}
+
+fn foreign_head_at<'a>(
+    trains: &TrainCrashIndex,
+    vehicles: &'a [Vehicle],
+    self_id: u32,
+    pos: TileCoord,
+) -> Option<&'a Vehicle> {
+    trains
+        .at(pos)
+        .iter()
+        .map(|&slot| &vehicles[slot])
+        .find(|other| other.is_consist_head() && other.id != self_id)
 }
 
 /// `true` si el look-ahead detecta otro tren viniendo de frente (no un seguidor).
 #[must_use]
 pub fn train_facing_head_on_traffic(map: &Map, vehicles: &[Vehicle], vehicle: &Vehicle) -> bool {
-    let mut fleet = FleetIndex::default();
-    fleet.rebuild(vehicles);
-    train_facing_head_on_traffic_indexed(map, vehicles, vehicle, &fleet)
+    let mut trains = TrainCrashIndex::default();
+    trains.rebuild(vehicles);
+    train_facing_head_on_traffic_live(map, vehicles, vehicle, &trains)
 }
 
-pub(crate) fn train_facing_head_on_traffic_indexed(
+pub(crate) fn train_facing_head_on_traffic_live(
     map: &Map,
     vehicles: &[Vehicle],
     vehicle: &Vehicle,
-    fleet: &FleetIndex,
+    trains: &TrainCrashIndex,
 ) -> bool {
     if vehicle.kind != VehicleKind::Train || !vehicle.running || !vehicle.is_consist_head() {
         return false;
@@ -583,27 +652,10 @@ pub(crate) fn train_facing_head_on_traffic_indexed(
     let Some(next) = vehicle.movement_target() else {
         return false;
     };
-    let self_id = vehicle.id;
-    let foreign_heads = fleet.train_heads(vehicles).filter(|v| v.id != self_id);
-
-    let mut prev = vehicle.pos;
-    let mut cur = next;
-    for _ in 0..64 {
-        if let Some(other) = foreign_heads.clone().find(|v| v.pos == cur) {
-            if let Some(other_next) = other.movement_target() {
-                return other_next == prev || other_next == vehicle.pos;
-            }
-            return false;
-        }
-        let neighbors = rail_neighbors(map, cur, Some(prev));
-        let continuations: Vec<_> = neighbors.into_iter().filter(|n| *n != prev).collect();
-        if continuations.len() != 1 {
-            break;
-        }
-        prev = cur;
-        cur = continuations[0];
-    }
-    false
+    traffic_ahead(map, vehicle, next, |pos| {
+        foreign_head_at(trains, vehicles, vehicle.id, pos)
+    })
+    .head_on
 }
 
 fn consist_occupied_tiles_indexed(

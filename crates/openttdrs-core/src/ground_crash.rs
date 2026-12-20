@@ -1,35 +1,71 @@
 //! Estado `Crashed` / `crashed_ctr` y `RoadVehCheckTrainCrash` en pasos a nivel.
 
 use crate::GameState;
+use crate::fleet_index::FleetIndex;
 use crate::map::{Map, TileCoord, is_road_level_crossing};
 use crate::news::{NewsReference, NewsType, add_news_item, default_display_for_type};
 use crate::road_movement::traffic::is_road_vehicle_kind;
 use crate::sim_events::SimEvent;
 use crate::vehicle::{Vehicle, VehicleKind};
-use std::collections::HashMap;
+use ahash::AHashMap;
 
 /// Tras este contador el vehículo estrellado se elimina (`roadveh_cmd.cpp`).
 pub const CRASHED_CTR_REMOVE: u16 = 2_220;
 /// Valor inicial al chocar (no inundación).
 pub const CRASHED_CTR_START: u16 = 1;
 
-/// Tren(es) presentes por tesela para el chequeo de pasos a nivel del tick.
+/// Live train slots shared by level crossings and train traffic during a tick.
+/// Vehicle storage and couplings stay fixed during the movement sweep.
 #[derive(Debug, Clone, Default)]
 pub struct TrainCrashIndex {
-    by_tile: HashMap<TileCoord, Vec<usize>>,
+    by_tile: AHashMap<TileCoord, Vec<usize>>,
+    positions: Vec<TileCoord>,
+    needs_history: bool,
 }
 
 impl TrainCrashIndex {
     pub fn rebuild(&mut self, vehicles: &[Vehicle]) {
         self.by_tile.clear();
+        self.positions.clear();
+        self.positions.reserve(vehicles.len());
+        self.needs_history = false;
         for (index, vehicle) in vehicles.iter().enumerate() {
+            self.positions.push(vehicle.pos);
             if vehicle.kind == VehicleKind::Train {
                 self.by_tile.entry(vehicle.pos).or_default().push(index);
+                self.needs_history |= Self::has_implicit_tail(vehicle);
             }
         }
     }
 
-    fn at(&self, pos: TileCoord) -> &[usize] {
+    // A single long unit also occupies tiles in rail_tile_history. Keep the
+    // full footprint query for these, and for malformed imported chains.
+    fn has_implicit_tail(v: &Vehicle) -> bool {
+        v.prev_unit.is_none()
+            && v.next_unit.is_none()
+            && v.cached_total_length > crate::train_consist::TILE_FRACTIONS
+    }
+
+    pub(crate) fn covers_traffic(&self, fleet: &FleetIndex) -> bool {
+        !self.needs_history && fleet.train_chains_are_complete()
+    }
+
+    pub(crate) fn refresh_consist(
+        &mut self,
+        vehicles: &[Vehicle],
+        fleet: &FleetIndex,
+        head: usize,
+    ) {
+        if let Some(slots) = fleet.multi_unit_slots(vehicles[head].id) {
+            for &slot in slots {
+                self.update_vehicle(vehicles, slot, self.positions[slot]);
+            }
+        } else {
+            self.update_vehicle(vehicles, head, self.positions[head]);
+        }
+    }
+
+    pub(crate) fn at(&self, pos: TileCoord) -> &[usize] {
         self.by_tile.get(&pos).map_or(&[], Vec::as_slice)
     }
 
@@ -39,8 +75,15 @@ impl TrainCrashIndex {
         let Some(vehicle) = vehicles.get(index) else {
             return;
         };
-        if vehicle.kind != VehicleKind::Train || vehicle.pos == previous {
+        if vehicle.kind != VehicleKind::Train {
             return;
+        }
+        self.needs_history |= Self::has_implicit_tail(vehicle);
+        if vehicle.pos == previous {
+            return;
+        }
+        if let Some(pos) = self.positions.get_mut(index) {
+            *pos = vehicle.pos;
         }
         if let Some(indices) = self.by_tile.get_mut(&previous) {
             indices.retain(|&other| other != index);
@@ -48,7 +91,11 @@ impl TrainCrashIndex {
                 self.by_tile.remove(&previous);
             }
         }
-        self.by_tile.entry(vehicle.pos).or_default().push(index);
+        // Keep the same first match as the original scan in SAV order.
+        let slots = self.by_tile.entry(vehicle.pos).or_default();
+        if let Err(at) = slots.binary_search(&index) {
+            slots.insert(at, index);
+        }
     }
 }
 

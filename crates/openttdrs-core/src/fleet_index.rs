@@ -21,6 +21,7 @@ pub struct FleetIndex {
     consist_slots: AHashMap<u32, Vec<usize>>,
     rebuilds: u64,
     has_duplicate_ids: bool,
+    complete_train_chains: bool,
     train_heads: Vec<usize>,
     topology: Vec<(u32, Option<u32>, Option<u32>, VehicleKind)>,
 }
@@ -73,7 +74,32 @@ impl FleetIndex {
                 self.index_chain(vehicles, vehicle.id, &mut visited);
             }
         }
+        // The spatial index contains actual train units only. Orphans,
+        // cycles, non-train trailers and duplicate IDs need the legacy scan.
+        self.complete_train_chains = !self.has_duplicate_ids
+            && vehicles.iter().all(|unit| {
+                let Some(head) = self.head_id(unit.id).and_then(|id| self.slot(id)) else {
+                    return false;
+                };
+                let first = &vehicles[head];
+                if first.kind != VehicleKind::Train {
+                    return unit.kind != VehicleKind::Train;
+                }
+                first.prev_unit.is_none()
+                    && unit.kind == VehicleKind::Train
+                    && (first.id == unit.id) == unit.prev_unit.is_none()
+                    && unit.next_unit.is_none_or(|id| {
+                        self.head_id(id) == Some(first.id)
+                            && self
+                                .slot(id)
+                                .is_some_and(|s| vehicles[s].prev_unit == Some(unit.id))
+                    })
+            });
         self.rebuilds = self.rebuilds.saturating_add(1);
+    }
+
+    pub(crate) const fn train_chains_are_complete(&self) -> bool {
+        self.complete_train_chains
     }
 
     /// En el mismo orden del SAV, incluso si hay IDs duplicados. Leer

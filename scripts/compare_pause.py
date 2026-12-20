@@ -25,6 +25,10 @@ LABEL = {
 def sample(game):
     box, expected = LABEL[game.native]
     stamp, bgr = game.snap(box)
+    # Mesa RADV rounds the same UI colour one unit lower than llvmpipe.
+    # Keep the rectangle and the exact rendered glyphs fixed for each path.
+    if not game.native and game.hardware:
+        expected = "2d412589c45a2641"
     return stamp, sha256(bgr.tobytes()).hexdigest().startswith(expected)
 
 

@@ -129,8 +129,10 @@ impl StationRouteProfile {
 /// directas y se descarta al finalizar el tick.
 #[derive(Debug, Default)]
 struct TrainPlatformOccupancy {
-    reserved_by_tile: HashMap<TileCoord, Vec<u32>>,
-    occupied_by_tile: HashMap<TileCoord, Vec<u32>>,
+    // The only query is whether any *other* train owns this tile. A
+    // second distinct owner makes it unavailable to every train. A unit
+    // reserving its own track must never count as a second owner.
+    owners: ahash::AHashMap<TileCoord, Option<u32>>,
 }
 
 impl TrainPlatformOccupancy {
@@ -142,13 +144,13 @@ impl TrainPlatformOccupancy {
             .filter(|vehicle| vehicle.kind == VehicleKind::Train && vehicle.is_consist_head())
         {
             for step in &vehicle.reserved_steps {
-                index.insert_reservation(step.tile, vehicle.id);
+                index.insert(step.tile, vehicle.id);
             }
 
             let consist = state.runtime.fleet_index.consist(vehicle.id);
             for &unit_id in consist {
                 if let Some(slot) = state.runtime.fleet_index.slot(unit_id) {
-                    index.insert_occupancy(state.vehicles[slot].pos, vehicle.id);
+                    index.insert(state.vehicles[slot].pos, vehicle.id);
                 }
             }
 
@@ -166,25 +168,17 @@ impl TrainPlatformOccupancy {
                     .iter()
                     .take(span.saturating_sub(1))
                 {
-                    index.insert_occupancy(tile, vehicle.id);
+                    index.insert(tile, vehicle.id);
                 }
             }
         }
         index
     }
 
-    fn insert_reservation(&mut self, tile: TileCoord, vehicle_id: u32) {
-        Self::insert(&mut self.reserved_by_tile, tile, vehicle_id);
-    }
-
-    fn insert_occupancy(&mut self, tile: TileCoord, vehicle_id: u32) {
-        Self::insert(&mut self.occupied_by_tile, tile, vehicle_id);
-    }
-
-    fn insert(by_tile: &mut HashMap<TileCoord, Vec<u32>>, tile: TileCoord, vehicle_id: u32) {
-        let ids = by_tile.entry(tile).or_default();
-        if !ids.contains(&vehicle_id) {
-            ids.push(vehicle_id);
+    fn insert(&mut self, tile: TileCoord, id: u32) {
+        let owner = self.owners.entry(tile).or_insert(Some(id));
+        if *owner != Some(id) {
+            *owner = None;
         }
     }
 
@@ -197,13 +191,9 @@ impl TrainPlatformOccupancy {
         platform.iter().any(|tile| {
             already_reserved.iter().any(|step| step.tile == *tile)
                 || self
-                    .reserved_by_tile
+                    .owners
                     .get(tile)
-                    .is_some_and(|ids| ids.iter().any(|&id| id != self_id))
-                || self
-                    .occupied_by_tile
-                    .get(tile)
-                    .is_some_and(|ids| ids.iter().any(|&id| id != self_id))
+                    .is_some_and(|owner| *owner != Some(self_id))
         })
     }
 }
@@ -611,7 +601,7 @@ fn route_station_bound_trains(
     let mut claimed_platform_tiles = HashSet::new();
     let mut station_route_resolved = vec![false; state.vehicles.len()];
     let mut profile = StationRouteProfile::default();
-    let platform_occupancy = TrainPlatformOccupancy::from_state(state);
+    let mut platform_occupancy = None;
     let mut train_priority: Vec<usize> = state
         .vehicles
         .iter()
@@ -675,7 +665,7 @@ fn route_station_bound_trains(
             index,
             wormholes,
             &mut claimed_platform_tiles,
-            &platform_occupancy,
+            &mut platform_occupancy,
             &mut profile,
         );
     }
@@ -703,14 +693,14 @@ pub(super) fn reroute_train_after_station_departure(state: &mut GameState, vehic
         pathfinder::TunnelWormholes::from_jgr_records(&state.map, &state.jgr_tunnels_from_footer);
     let wh = (!wormholes.is_empty()).then_some(&wormholes);
     let mut claimed_platform_tiles = HashSet::new();
-    let platform_occupancy = TrainPlatformOccupancy::from_state(state);
+    let mut platform_occupancy = None;
     let mut profile = StationRouteProfile::default();
     let _ = route_train_to_available_platform(
         state,
         vehicle_idx,
         wh,
         &mut claimed_platform_tiles,
-        &platform_occupancy,
+        &mut platform_occupancy,
         &mut profile,
     );
 }
@@ -796,7 +786,7 @@ fn route_train_to_available_platform(
     vehicle_idx: usize,
     wormholes: Option<&pathfinder::TunnelWormholes>,
     claimed_platform_tiles: &mut HashSet<TileCoord>,
-    platform_occupancy: &TrainPlatformOccupancy,
+    platform_occupancy: &mut Option<TrainPlatformOccupancy>,
     profile: &mut StationRouteProfile,
 ) -> bool {
     let (from, vehicle_id, engine_id, cached_total_length) = {
@@ -866,11 +856,12 @@ fn route_train_to_available_platform(
         let claimed = platform
             .iter()
             .any(|tile| claimed_platform_tiles.contains(tile));
-        let occupied = platform_occupancy.platform_reserved_or_occupied(
-            &platform,
-            vehicle_id,
-            &no_prior_reservations,
-        );
+        // Routes assigned in this pass only change destinations and paths.
+        // Positions and reservations are stable. Most ticks have no candidate
+        // platform at all, so only build this snapshot on the first query.
+        let occupied = platform_occupancy
+            .get_or_insert_with(|| TrainPlatformOccupancy::from_state(state))
+            .platform_reserved_or_occupied(&platform, vehicle_id, &no_prior_reservations);
         let path = if from == candidate {
             Some(Vec::new())
         } else {
@@ -1174,6 +1165,32 @@ mod tests {
         recompute_vehicle_paths(&mut state);
         assert_eq!(state.runtime.path_cache.stats().computations, 1);
         assert_eq!(state.runtime.path_cache.stats().hits, 1);
+    }
+
+    #[test]
+    fn a_train_can_use_its_own_reserved_tile_until_another_train_shares_it() {
+        let tile = TileCoord::new(3, 1);
+        let mut state = GameState::new(8, 8);
+        let mut lead = Vehicle::new(10, VehicleKind::Train, tile, tile);
+        lead.reserved_steps.push(ReservedRailStep::new(tile, 1));
+        state.vehicles = vec![lead];
+        state.runtime.fleet_index.rebuild(&state.vehicles);
+        let alone = TrainPlatformOccupancy::from_state(&state);
+        assert!(!alone.platform_reserved_or_occupied(&[tile], 10, &HashSet::new()));
+        assert!(alone.platform_reserved_or_occupied(&[tile], 20, &HashSet::new()));
+
+        let other = TileCoord::new(2, 1);
+        let mut second = Vehicle::new(20, VehicleKind::Train, other, tile);
+        second.reserved_steps.push(ReservedRailStep::new(tile, 1));
+        state.vehicles.push(second);
+        for _ in 0..2 {
+            state.vehicles.reverse();
+            state.runtime.fleet_index.rebuild(&state.vehicles);
+            let shared = TrainPlatformOccupancy::from_state(&state);
+            for id in [10, 20, 30] {
+                assert!(shared.platform_reserved_or_occupied(&[tile], id, &HashSet::new()));
+            }
+        }
     }
 
     #[test]

@@ -260,8 +260,8 @@ pub(super) fn move_vehicles(state: &mut GameState) {
     }
     let mut road_traffic = crate::road_movement::RoadTrafficIndex::default();
     road_traffic.rebuild(&state.vehicles);
-    let mut train_crashes = crate::ground_crash::TrainCrashIndex::default();
-    train_crashes.rebuild(&state.vehicles);
+    let mut trains = crate::ground_crash::TrainCrashIndex::default();
+    trains.rebuild(&state.vehicles);
     for i in 0..vehicle_count {
         state.vehicles[i].sim_tick = tick;
         // `Vehicle::Tick` incrementa el contador nativo antes de cualquier
@@ -289,6 +289,8 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                 &state.engine_catalog,
             )
         {
+            // A save can start mid-entry with the last wagon still outside.
+            trains.refresh_consist(&state.vehicles, &state.runtime.fleet_index, i);
             continue;
         }
         // La salida ferroviaria ya ejecuta el servicio de toda la cadena;
@@ -394,7 +396,7 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                     None,
                 );
             }
-            let _ = crate::ground_crash::maybe_road_train_crash_indexed(state, i, &train_crashes);
+            let _ = crate::ground_crash::maybe_road_train_crash_indexed(state, i, &trains);
             for (slot, previous) in articulated {
                 road_traffic.update_vehicle(&state.vehicles, slot, previous);
             }
@@ -429,6 +431,7 @@ pub(super) fn move_vehicles(state: &mut GameState) {
             );
             if reversed {
                 state.vehicles[i].train_station_departure_hold = false;
+                trains.refresh_consist(&state.vehicles, &state.runtime.fleet_index, i);
                 continue;
             }
         }
@@ -466,11 +469,12 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                             vehicle,
                             &state.engine_catalog,
                         )
-                        || crate::rail_signals::train_blocked_by_traffic_indexed(
+                        || crate::rail_signals::train_blocked_by_traffic_live(
                             &state.map,
                             vehicles,
                             vehicle,
                             &state.runtime.fleet_index,
+                            &trains,
                         )
                 }
             } else {
@@ -478,11 +482,11 @@ pub(super) fn move_vehicles(state: &mut GameState) {
             }
         };
         if blocked {
-            let head_on = crate::rail_signals::train_facing_head_on_traffic_indexed(
+            let head_on = crate::rail_signals::train_facing_head_on_traffic_live(
                 &state.map,
                 &state.vehicles,
                 &state.vehicles[i],
-                &state.runtime.fleet_index,
+                &trains,
             );
             let waiting_pbs =
                 crate::rail_pbs::train_waiting_for_pbs_path(&state.map, &state.vehicles[i]);
@@ -599,24 +603,6 @@ pub(super) fn move_vehicles(state: &mut GameState) {
         let vehicle_kind = state.vehicles[i].kind;
         let vehicle_running = state.vehicles[i].running;
         let was_waiting_for_station_load = state.vehicles[i].awaiting_load_window;
-        let train_previous_positions: Vec<(usize, crate::TileCoord)> =
-            if vehicle_kind == VehicleKind::Train {
-                state
-                    .runtime
-                    .fleet_index
-                    .consist(vehicle_id)
-                    .iter()
-                    .filter_map(|&unit_id| {
-                        state
-                            .runtime
-                            .fleet_index
-                            .slot(unit_id)
-                            .map(|slot| (slot, state.vehicles[slot].pos))
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
         let train_accel = state.train_acceleration_model;
         refresh_vehicle_track_speed_cap(state, i, vehicle_kind);
         if vehicle_kind == VehicleKind::Ship {
@@ -755,11 +741,8 @@ pub(super) fn move_vehicles(state: &mut GameState) {
                     Some(&state.map),
                 );
             }
-            // La propagación puede desplazar vagones a otra tesela; la
-            // siguiente comprobación vial debe ver su posición actual.
-            for (slot, previous) in train_previous_positions {
-                train_crashes.update_vehicle(&state.vehicles, slot, previous);
-            }
+            // Every later train and road vehicle must see the updated tail.
+            trains.refresh_consist(&state.vehicles, &state.runtime.fleet_index, i);
         }
         if state.vehicles[i].pos != prev_pos && vehicle_kind == VehicleKind::Train {
             super::routing::enqueue_signal_glob_flush(state, prev_pos);

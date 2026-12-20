@@ -1,6 +1,7 @@
 //! Differential oracle: the traffic predicates from aee9238a, before filtering
 //! the mixed fleet once per query. Keep their traversal and first-match rules.
 
+use super::super::topology::rail_neighbors;
 use super::*;
 use crate::map::{RAIL_TB_LOWER, RAIL_TB_UPPER, RAIL_TB_X};
 use std::collections::VecDeque;
@@ -34,6 +35,15 @@ fn assert_queries(map: &Map, vehicles: &[Vehicle], vehicle: &Vehicle) -> (bool, 
         train_blocked_by_traffic_indexed(map, vehicles, vehicle, &fleet),
         train_facing_head_on_traffic(map, vehicles, vehicle),
     );
+    let mut trains = TrainCrashIndex::default();
+    trains.rebuild(vehicles);
+    assert_eq!(
+        actual,
+        (
+            train_blocked_by_traffic_live(map, vehicles, vehicle, &fleet, &trains),
+            train_facing_head_on_traffic_live(map, vehicles, vehicle, &trains)
+        )
+    );
     assert_eq!(
         actual,
         (
@@ -48,6 +58,120 @@ fn assert_queries(map: &Map, vehicles: &[Vehicle], vehicle: &Vehicle) -> (bool, 
             .collect::<Vec<_>>()
     );
     actual
+}
+
+#[test]
+fn live_traffic_tracks_swapped_ends_and_keeps_save_order_without_rebuilding() {
+    let map = corridor();
+    let mut fleet = FleetIndex::default();
+    let mut trains = TrainCrashIndex::default();
+    let mut vehicles = vec![
+        train(1, 2, Some(3)),
+        train(9, 80, Some(31)),
+        train(2, 32, Some(33)),
+        train(8, 81, None),
+    ];
+    vehicles[1].next_unit = Some(8);
+    vehicles[3].prev_unit = Some(9);
+    fleet.rebuild(&vehicles);
+    trains.rebuild(&vehicles);
+    assert!(trains.covers_traffic(&fleet));
+
+    // When slot 1 joins slot 2, it must take precedence, even though it
+    // was inserted later. A wagon in the next tile blocks but has no heading.
+    for (head, tail, blocked, facing) in [
+        (80, 81, false, false),
+        (32, 80, true, true),
+        (80, 32, false, false),
+        (80, 3, true, false),
+        (3, 80, true, false),
+        (80, 81, false, false),
+    ] {
+        vehicles[1].pos.x = head;
+        vehicles[3].pos.x = tail;
+        trains.refresh_consist(&vehicles, &fleet, 1);
+        let v = &vehicles[0];
+        assert_eq!(
+            train_blocked_by_traffic_live(&map, &vehicles, v, &fleet, &trains),
+            blocked
+        );
+        assert_eq!(
+            train_facing_head_on_traffic_live(&map, &vehicles, v, &trains),
+            facing
+        );
+        assert_eq!(reference_blocked(&map, &vehicles, v, &fleet), blocked);
+        assert_eq!(reference_head_on(&map, &vehicles, v), facing);
+    }
+    assert_eq!(trains.at(TileCoord::new(32, 1)), [2]);
+}
+
+#[test]
+fn live_traffic_uses_history_when_an_engine_length_changes_on_the_same_tile() {
+    let map = corridor();
+    let mut vehicles = vec![train(1, 2, Some(3)), train(2, 80, Some(81))];
+    let mut fleet = FleetIndex::default();
+    let mut trains = TrainCrashIndex::default();
+    fleet.rebuild(&vehicles);
+    trains.rebuild(&vehicles);
+    assert!(trains.covers_traffic(&fleet));
+    vehicles[1].cached_total_length = crate::train_consist::TILE_FRACTIONS + 1;
+    vehicles[1]
+        .rail_tile_history
+        .push_back(TileCoord::new(3, 1));
+    trains.refresh_consist(&vehicles, &fleet, 1);
+    assert!(!trains.covers_traffic(&fleet));
+    assert!(train_blocked_by_traffic_live(
+        &map,
+        &vehicles,
+        &vehicles[0],
+        &fleet,
+        &trains
+    ));
+}
+
+#[test]
+#[ignore = "requires the external save/Kale_TitleGame.sav"]
+fn kale_traffic_matches_full_fleet_queries_during_motion() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../save/Kale_TitleGame.sav");
+    let bytes = std::fs::read(path).expect("Kale");
+    let mut state = crate::GameState::from_sav_game(crate::sav::load(&bytes).expect("game"));
+    crate::apply_newgrf_stack_catalogs_default_dirs(&mut state);
+    let mut fleet = FleetIndex::default();
+    let mut trains = TrainCrashIndex::default();
+    let mut comparisons = 0;
+    for tick in 0..=200 {
+        if tick % 10 == 0 {
+            let vehicles = &state.vehicles;
+            fleet.ensure_current(vehicles);
+            trains.rebuild(vehicles);
+            assert!(
+                trains.covers_traffic(&fleet),
+                "unexpected full-scan fallback at {tick}"
+            );
+            for vehicle in fleet.train_heads(vehicles) {
+                assert_eq!(
+                    (
+                        train_blocked_by_traffic_live(
+                            &state.map, vehicles, vehicle, &fleet, &trains
+                        ),
+                        train_facing_head_on_traffic_live(&state.map, vehicles, vehicle, &trains)
+                    ),
+                    (
+                        reference_blocked(&state.map, vehicles, vehicle, &fleet),
+                        reference_head_on(&state.map, vehicles, vehicle)
+                    ),
+                    "train {} at tick {tick}",
+                    vehicle.id
+                );
+                comparisons += 1;
+            }
+        }
+        if tick < 200 {
+            state.step();
+        }
+    }
+    assert_eq!(comparisons, 21 * 151);
 }
 
 #[test]

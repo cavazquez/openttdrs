@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure visible map movement during a real right drag on isolated Xvfb."""
+"""Measure visible map movement during a real right drag on isolated X11."""
 
 import argparse
 import json
@@ -140,6 +140,7 @@ def trial(args, native, mode):
         KALE,
         CENTER,
         quick_save=mode == "save",
+        hardware=args.hardware,
     )
     try:
         prepare(g, True)
@@ -228,6 +229,11 @@ def main():
         parser.add_argument("--" + opt, type=Path, required=opt != "reader")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=30)
+    parser.add_argument(
+        "--hardware",
+        action="store_true",
+        help="Use OpenTTD SDL OpenGL and the Vulkan GPU on a dedicated DRI3 display",
+    )
     args = parser.parse_args()
     if args.action == "save" and args.reader is None:
         parser.error("--reader sav_profile is required for --action save")
@@ -235,6 +241,7 @@ def main():
         action=args.action,
         repeat=args.repeat,
         hz=HZ,
+        video="sdl-opengl/vulkan" if args.hardware else "sdl/vulkan",
         resolution=[640, 480],
         seconds=args.seconds if args.action == "drag" else 2,
         passed=False,

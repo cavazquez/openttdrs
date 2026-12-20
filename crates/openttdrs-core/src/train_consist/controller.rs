@@ -319,12 +319,15 @@ pub fn reverse_consist_at_stop_indexed(
     let Some(head_index) = fleet.slot(head_id) else {
         return false;
     };
-    let slots: Vec<usize> = fleet
-        .consist(head_id)
-        .iter()
-        .filter_map(|&id| fleet.slot(id))
-        .collect();
-    reverse_consist_at_stop_slots(vehicles, head_index, &slots, catalog)
+    // A single engine has no entry in the multi-unit table.
+    let slots = fleet.multi_unit_slots(head_id).unwrap_or_else(|| {
+        if fleet.consist(head_id).is_empty() {
+            &[]
+        } else {
+            std::slice::from_ref(&head_index)
+        }
+    });
+    reverse_consist_at_stop_slots(vehicles, head_index, slots, catalog)
 }
 
 /// Al detectar un extremo, el handler ya invirtió la cabeza aislada.

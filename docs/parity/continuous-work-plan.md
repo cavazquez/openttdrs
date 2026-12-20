@@ -19,13 +19,14 @@ evidencia interna. La auditoría del 26/09 abrió el corte acotado
 [alpha.4: aeronaves y menú](aircraft-render-alpha4.md), con cinco tareas
 locales y criterios independientes. No reactiva las brechas históricas V1.
 
-El [Snap `0.2.0`](https://snapcraft.io/openttdrs) para Linux amd64 en `latest/edge`
-incorpora los casos de 16.0 completados en `bcd5c911`. Las
-[notas de la versión](../../RELEASE_NOTES.md) resumen las novedades. El
-[control de capturas](snap-020.md) detalla la diferencia frente a la revisión 6.
-El [control posterior de Kale](kale-junction-16.md) cubre las rampas en los seis
-zooms, el desvío y la ventana del tren 138. Queda pendiente el instante exacto
-de salida y liberación de las agujas.
+La [versión de prueba `v0.2.0`](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0)
+para Linux, Windows y macOS y el [Snap](https://snapcraft.io/openttdrs)
+para Linux amd64 en `latest/beta` y `latest/edge` incluyen los cambios de
+`21835efb`. Las [notas de la versión](../../RELEASE_NOTES.md) resumen las
+novedades. El [control de capturas](snap-020.md) compara las revisiones 6 y 7.
+El [control de Kale](kale-junction-16.md) cubre las rampas en los seis zooms,
+el desvío y la ventana del tren 138. Queda pendiente el instante exacto de
+salida y liberación de las agujas.
 
 La [prerelease de escritorio `v0.1.0-alpha.6`](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
 corresponde al corte anterior, distribuido también como revisión 6 del Snap.

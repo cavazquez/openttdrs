@@ -20,7 +20,7 @@
 
 Simulador de transporte inspirado en [OpenTTD](https://www.openttd.org/), escrito en **Rust** con cliente [Bevy](https://bevyengine.org/). El desarrollo es **incremental**: siempre hay algo jugable; la paridad total (NewGRF completo, red, saves idénticos al original) se aborda por cortes documentados, no de golpe.
 
-En Linux amd64, el [Snap `0.2.0`](https://snapcraft.io/openttdrs) usa el canal de pruebas `latest/edge`. Incluye los ajustes de los vagones de Kale, el diario de primera llegada y los recursos actualizados. Los [paquetes de GitHub](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6) siguen en `0.1.0-alpha.6`.
+La [versión de prueba `0.2.0`](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0) para Linux, Windows y macOS incluye las correcciones de puentes, vagones y desvíos de Kale, el diario de primera llegada y los recursos actualizados. En Linux amd64 también se distribuye por [Snap Store](https://snapcraft.io/openttdrs) en `latest/beta` y `latest/edge`.
 
 > Compilar Bevy puede saturar CPU/RAM. Si hace falta: `cargo build -j 1`, o dejá que [CI](.github/workflows/ci.yml) valide el build. Las ejecuciones repetidas de `./scripts/check.sh` aprovechan `sccache` automáticamente cuando está instalado.
 
@@ -48,8 +48,8 @@ smoke no emulaba el mount read-only de Snap; [#582](https://github.com/cavazquez
 [plan ejecutable](docs/parity/continuous-work-plan.md) conserva la evidencia
 del corte; la [auditoría](docs/audits/2026-09-18-direction.md) explica la
 selección original. La distribución alpha publicada está disponible como
-[prerelease de GitHub](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
-y [Snap Store `latest/edge`](https://snapcraft.io/openttdrs).
+[prerelease de GitHub](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0)
+y [Snap Store en `latest/beta` y `latest/edge`](https://snapcraft.io/openttdrs).
 
 | Capa | Qué hay |
 |------|---------|
@@ -94,24 +94,24 @@ separa los cambios de versión de las pruebas de jugabilidad.
 ### Instalar el juego
 
 En Linux **amd64**, el [Snap Store](https://snapcraft.io/openttdrs) ofrece
-`0.2.0` en `latest/edge`. El paquete se comprueba contra su raíz de
+`0.2.0` en `latest/beta` y `latest/edge`. El paquete se comprueba contra su raíz de
 assets de sólo lectura antes de publicar y llega al menú real. Para
 instalarlo o actualizar una revisión anterior:
 
 ~~~bash
-sudo snap install openttdrs --channel=latest/edge
-# Si ya estaba instalado:
-sudo snap refresh openttdrs --channel=latest/edge
+sudo snap install openttdrs --channel=latest/beta
+# Si ya estaba instalado, actualizá sin cambiar de canal
+sudo snap refresh openttdrs
 openttdrs
 ~~~
 
-`latest/edge` es el canal de pruebas del proyecto. El Snap es estricto, incluye los
+Ambos canales ofrecen versiones de prueba. El Snap es estricto, incluye los
 assets libres y guarda sus partidas JSON por defecto en
 `~/snap/openttdrs/common/save/`; una actualización de revisión no borra esa
 carpeta. El servidor dedicado queda disponible como `openttdrs.dedicated`.
 
 También hay paquetes para Linux x86_64, Windows x86_64 y macOS arm64 en la
-[prerelease `v0.1.0-alpha.6`](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6).
+[prerelease `v0.2.0`](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0).
 Descargá el archivo de tu plataforma y verificá el `.sha256` asociado antes de
 extraerlo completo.
 
@@ -233,8 +233,8 @@ el artefacto:
 snapcraft upload --release=latest/edge openttdrs_<version>_amd64.snap
 ~~~
 
-El canal `latest/edge` es la distribución alpha; no publicar desde ese
-comando en `stable` sin una decisión de release independiente.
+Ese comando publica solo en `latest/edge`. Para `0.2.0` también se usa
+`latest/beta`. La publicación en `stable` requiere una decisión independiente.
 
 ### Caché de compilación (`sccache`)
 
@@ -294,7 +294,7 @@ Un job en [.github/workflows/ci.yml](.github/workflows/ci.yml) (sccache + caché
 | plataformas | `cargo check` en macOS y Windows |
 | fuzz | replay determinista en PR + exploración semanal de `.sav`, NewGRF y frames de red |
 | release | tag SemVer exacto → prerelease con Linux x86_64, Windows x86_64 y macOS arm64 + SHA-256 |
-| Snap | empaquetado manual `core24`; `0.2.0` en `latest/edge` materializa assets durante el build y se comprueba con assets read-only y perfil de usuario efímero |
+| Snap | empaquetado manual `core24`; `0.2.0` en `latest/beta` y `latest/edge` materializa assets durante el build y se comprueba con assets read-only y perfil de usuario efímero |
 
 `check.sh ci` replica fmt/clippy/rustdoc/tests/TNBP/Python/tablas (hash; regen si hay upstream). Solo en GHA: audit, deny, cobertura en `main` y fetch OpenTTD para regen.
 
@@ -304,17 +304,15 @@ Cobertura manual: [.github/workflows/coverage.yml](.github/workflows/coverage.ym
 
 > Actualizado el 2026-12-20.
 
-El tag `v0.1.0-alpha.6` produjo la
-[prerelease pública](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
-mediante [release.yml](.github/workflows/release.yml): binarios, assets libres,
-servidor dedicado y checksums SHA-256 para Linux x86_64, Windows x86_64 y macOS
-arm64. El workflow también permite comprobar artefactos manualmente sin crear
-otro tag.
+La [versión de prueba `v0.2.0`](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0)
+incluye el cliente, los recursos libres, el servidor dedicado y las sumas
+SHA-256 para las tres plataformas. El [proceso de publicación](.github/workflows/release.yml)
+también permite comprobar paquetes manualmente sin crear otra etiqueta.
 
 | Vía | Plataforma | Estado |
 |-----|------------|--------|
-| [GitHub Releases](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6) | Linux x86_64, Windows x86_64, macOS arm64 | prerelease publicada |
-| [Snap Store](https://snapcraft.io/openttdrs) | Linux amd64 | `0.2.0` en `latest/edge`; assets materializados en build, smoke del paquete con assets read-only y arranque gráfico |
+| [GitHub Releases](https://github.com/cavazquez/openttdrs/releases/tag/v0.2.0) | Linux x86_64, Windows x86_64, macOS arm64 | prerelease publicada |
+| [Snap Store](https://snapcraft.io/openttdrs) | Linux amd64 | `0.2.0` en `latest/beta` y `latest/edge`; assets materializados en build, smoke del paquete con assets read-only y arranque gráfico |
 
 El empaquetado local de los paquetes de escritorio equivalente es:
 
@@ -362,7 +360,7 @@ global ni autoriza a relajar sus límites.
 | IA rivales propias | TransCargo y RoadHaul construyen rutas | ✅ | [#596](https://github.com/cavazquez/openttdrs/issues/596) y [#597](https://github.com/cavazquez/openttdrs/issues/597): entregas físicas, compra/órdenes y saldo humano aislado ([evidencia ferroviaria](docs/parity/transcargo-v1.md), [evidencia de pasajeros](docs/parity/roadhaul-v1.md)). No NoAI/Squirrel |
 | GS-lite propio | Goals, story y league; `CargoDelivered` cuenta sólo las unidades finales del tipo solicitado por la compañía | ✅ | [#598](https://github.com/cavazquez/openttdrs/issues/598) y [#599](https://github.com/cavazquez/openttdrs/issues/599): ledger por cargo y meta `Coal=10` con guardado 5/10, 2.000 ticks y hash/noticia única ([evidencia](docs/parity/gs-json-v1.md)). No GameScript/Squirrel |
 | Editor de escenarios | Herramientas, guardado y apertura propios | ✅ | [#600](https://github.com/cavazquez/openttdrs/issues/600) certifica un Temperate 64×64: edición, error de guardado no destructivo, JSON aislado y reapertura idéntica ([evidencia](docs/parity/editor-v1.md)). No `.scn` universal |
-| Distribución alpha | Prerelease multiplataforma y Snap estricto | ✅ | Cargo y Snap `latest/edge` usan `0.2.0`. La prerelease de GitHub `0.1.0-alpha.6` conserva la evidencia de assets read-only (#582/#583) y el dry-run gráfico nativo Windows/macOS (#601/#602) |
+| Distribución alpha | Prerelease multiplataforma y Snap estricto | ✅ | GitHub y Snap (`latest/beta` y `latest/edge`) usan `0.2.0`. Los controles cubren recursos de solo lectura (#582/#583) y el arranque gráfico en Windows y macOS (#601/#602) |
 | Certificación del corte | Agregador de evidencia V1 fail-closed | ✅ | [#603](https://github.com/cavazquez/openttdrs/issues/603) valida ID, SHA, fixture, comando, métrica, umbral, resultado y artefactos; sus regresiones rechazan informes ausentes, SHA mezclados, `skip` y umbrales incumplidos. Sin 20 entradas reales del mismo SHA, el resultado permanece `not-run`, nunca verde |
 
 Tolerancias V1 vinculantes; cada fila verde conserva su evidencia del mismo
@@ -425,7 +423,7 @@ Detalle de planos/chunks: [docs/MAPA_Y_FERROCARRIL.md](docs/MAPA_Y_FERROCARRIL.m
 | Python 3 + Pillow | `parse_sav`, goldens, recorte OpenGFX |
 | OpenGFX / OpenSFX / OpenMSX | Arte, SFX y música |
 | GitHub Actions + Dependabot | CI y deps mensuales |
-| Snapcraft 9 + `core24` / LXD | Snap estricto Linux amd64; `0.2.0` disponible en `latest/edge` |
+| Snapcraft 9 + `core24` / LXD | Snap estricto Linux amd64; `0.2.0` disponible en `latest/beta` y `latest/edge` |
 
 ---
 

@@ -10,7 +10,9 @@ Los cambios relevantes de cada release se documentan aquí. El formato sigue
 
 ### Distribución
 
-- Snap estricto para Linux amd64 en el canal de pruebas `latest/edge`. El
+- Versión de prueba en GitHub para Linux x86_64, Windows x86_64 y macOS
+  arm64 con cliente, servidor dedicado, recursos libres y sumas SHA-256.
+- Snap estricto para Linux amd64 en `latest/beta` y `latest/edge`. El
   cliente, el servidor y la receta de Snapcraft comparten la versión 0.2.0.
 
 ### Añadido
@@ -22,6 +24,11 @@ Los cambios relevantes de cada release se documentan aquí. El formato sigue
 
 ### Corregido
 
+- Alineación de las rampas de puentes viales al alejar la cámara, dibujo de
+  los rieles al cambiar la reserva y paso del último vagón por el desvío.
+- Marco de la ventana del tren y fondo del visor junto al borde del mapa.
+  La [prueba de Kale](docs/parity/kale-junction-16.md) documenta la diferencia
+  temporal que persiste en la salida del tren 138.
 - Orientación y posición de los vagones en diagonal, selección del modelo
   según la carga y orden de dibujo de vías y terreno.
 - Desplazamiento con flechas, zoom sobre laderas, posición de las ventanas

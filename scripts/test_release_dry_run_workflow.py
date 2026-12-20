@@ -13,11 +13,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 
 
@@ -56,6 +58,23 @@ class ReleaseDryRunWorkflowTest(unittest.TestCase):
         for version in ("v0.2.0", "0.2", "0.02.0", "0.2.0-alpha.", "0.2.0-alpha.06"):
             with self.subTest(version=version):
                 self.assertFalse(valid_version(version))
+
+    def test_release_notes_match_desktop_packages(self) -> None:
+        with (ROOT / "Cargo.toml").open("rb") as manifest:
+            version = tomllib.load(manifest)["workspace"]["package"]["version"]
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        notes = (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8")
+        self.assertIn(f"/releases/tag/v{version})", notes)
+
+        # La matriz empareja cada plataforma con su formato de descarga.
+        packages = re.findall(
+            r"^ +platform: (\S+)\s+archive: (\S+)", workflow, flags=re.MULTILINE
+        )
+        self.assertEqual(len(packages), 3)
+        self.assertCountEqual(
+            re.findall(r"`(openttdrs-[^`/\s]+\.(?:tar\.gz|zip))`", notes),
+            [f"openttdrs-{version}-{platform}.{ext}" for platform, ext in packages],
+        )
 
     def test_workflow_keeps_three_platform_dry_run_and_tag_gates(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")

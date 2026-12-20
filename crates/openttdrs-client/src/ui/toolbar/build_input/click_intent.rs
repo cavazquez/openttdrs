@@ -166,6 +166,9 @@ pub(crate) fn resolve_click_intent(ctx: &MapClickContext) -> MapClickIntent {
                     };
                 }
                 Some(TileKind::Station) => {
+                    if let Some(id) = ctx.vehicle_under_cursor {
+                        return MapClickIntent::SelectVehicleOnMap(id);
+                    }
                     let station_pos = ctx.station_pos_at_tile.unwrap_or(ctx.tile_pos);
                     return MapClickIntent::OpenStationPanel {
                         station_pos,
@@ -340,6 +343,29 @@ mod tests {
         ctx.vehicle_under_cursor = Some(42);
         let intent = resolve_click_intent(&ctx);
         assert_eq!(intent, MapClickIntent::SelectVehicleOnMap(42));
+    }
+
+    #[test]
+    fn platform_selects_visible_train_or_station_on_empty_space() {
+        let mut ctx = default_ctx();
+        ctx.mouse_left_pressed = true;
+        ctx.active_tool = None;
+        ctx.tile_kind = Some(TileKind::Station);
+        let anchor = TileCoord::new(7, 10);
+        ctx.station_pos_at_tile = Some(anchor);
+        ctx.vehicle_under_cursor = Some(2902);
+        assert_eq!(
+            resolve_click_intent(&ctx),
+            MapClickIntent::SelectVehicleOnMap(2902)
+        );
+        ctx.vehicle_under_cursor = None;
+        assert_eq!(
+            resolve_click_intent(&ctx),
+            MapClickIntent::OpenStationPanel {
+                station_pos: anchor,
+                selected_tile: ctx.tile_pos,
+            }
+        );
     }
 
     #[test]

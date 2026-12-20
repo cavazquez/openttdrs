@@ -1595,11 +1595,6 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 | Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
 | Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
 | Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
-| Construcción | [#639 Hacer que la vista previa del autorraíl siga al cursor](https://github.com/cavazquez/openttdrs/issues/639) |
-| Construcción | [#640 Mostrar la vía recién construida al soltar el ratón](https://github.com/cavazquez/openttdrs/issues/640) |
-| Construcción | [#641 Cancelar un trazado con Escape sin construir al soltar](https://github.com/cavazquez/openttdrs/issues/641) |
-| Selección | [#642 Poder elegir un tren detenido sobre un andén con un clic](https://github.com/cavazquez/openttdrs/issues/642) |
-| Órdenes | [#643 Aceptar cualquier casilla del andén al dar una orden Ir a](https://github.com/cavazquez/openttdrs/issues/643) |
 | Interfaz | [#644 Abrir la lista de trenes sin bloquear la partida de Kale](https://github.com/cavazquez/openttdrs/issues/644) |
 | Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
 | Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
@@ -1780,6 +1775,21 @@ Las [series de cámara](parity/jugabilidad-16.md#cámara-sobre-terreno-en-pausa)
 | Cámara | [#634 Igualar la distancia de arrastre con el botón derecho](https://github.com/cavazquez/openttdrs/issues/634) |
 | Cámara | [#635 Detener la cámara al soltar una flecha](https://github.com/cavazquez/openttdrs/issues/635) |
 | Cámara | [#636 Conservar el punto del mapa bajo el cursor al cambiar un nivel de zoom](https://github.com/cavazquez/openttdrs/issues/636) |
+
+### Construcción y andenes en 16.0
+
+Las [mediciones de Sonwood](parity/jugabilidad-16.md#construcción-y-andenes-en-sonwood)
+verifican las doce casillas, un único cambio de saldo, la cancelación y los
+clics sobre un tren y dos extremos del andén. Se conservan las diferencias
+de precio, de ventanas secundarias y de latencia.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Construcción | [#639 Hacer que la vista previa del autorraíl siga al cursor](https://github.com/cavazquez/openttdrs/issues/639) |
+| Construcción | [#640 Mostrar la vía recién construida al soltar el ratón](https://github.com/cavazquez/openttdrs/issues/640) |
+| Construcción | [#641 Cancelar un trazado con Escape sin construir al soltar](https://github.com/cavazquez/openttdrs/issues/641) |
+| Selección | [#642 Poder elegir un tren detenido sobre un andén con un clic](https://github.com/cavazquez/openttdrs/issues/642) |
+| Órdenes | [#643 Aceptar cualquier casilla del andén al dar una orden Ir a](https://github.com/cavazquez/openttdrs/issues/643) |
 
 ### Registro técnico de los padres retirados
 

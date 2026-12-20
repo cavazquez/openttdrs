@@ -146,7 +146,8 @@ mientras se prepara la medición de tiempos.
 1. Usar la calibración de F1 de la partida pequeña (#631) para medir tirones con la flota completa (#632).
 2. Repetir la pausa (#646), la apertura de la lista de trenes (#644) y el guardado en marcha (#647) en Kale.
 3. Usar las [pruebas de cámara](jugabilidad-16.md#cámara-sobre-terreno-en-pausa) (#634–#636) para comprobar el seguimiento del tren (#637–#638) y el movimiento de ventanas (#645).
-4. Construir y cancelar vías (#639–#641), seleccionar un tren y asignar una estación (#642–#643).
+
+Las [pruebas de vías y andenes](jugabilidad-16.md#construcción-y-andenes-en-sonwood) (#639–#643) verifican la construcción y cancelación, la selección del tren y las órdenes desde ambos extremos de la estación.
 
 Los contratos V1 #582–#604 quedan cerrados con su evidencia histórica.
 AIR-POSE, MENU-DIR, MENU-POS y AIR-ORACLE están resueltos en el

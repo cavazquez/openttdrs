@@ -37,6 +37,29 @@ use super::placement::cancel_placement;
 use super::remap_plan::tiles_for_visual_remap;
 use super::selection;
 
+/// Como Vehicle::First, una orden o una vista pertenece a la cabeza del tren.
+fn vehicle_for_window(sim: &SimWorld, id: u32) -> Option<&Vehicle> {
+    let state = &sim.state;
+    let lookup = |id| {
+        state
+            .runtime
+            .fleet_index
+            .lookup_slot(&state.vehicles, id)
+            .and_then(|slot| state.vehicles.get(slot))
+    };
+    let unit = lookup(id)?;
+    if unit.kind != VehicleKind::Train || unit.is_consist_head() {
+        return Some(unit);
+    }
+    state
+        .runtime
+        .fleet_index
+        .head_id(id)
+        .or_else(|| openttdrs_core::consist_head_id(&state.vehicles, id))
+        .and_then(lookup)
+        .filter(|head| head.kind == VehicleKind::Train && head.is_consist_head())
+}
+
 /// Parámetros ECS para aplicar intenciones.
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct IntentApplyContext<'w> {
@@ -130,7 +153,7 @@ pub(crate) fn apply_intent(intent: MapClickIntent, ctx: &mut IntentApplyContext,
             }
         }
         MapClickIntent::StartOrderEditForVehicle(vehicle_id) => {
-            if let Some(vehicle) = ctx.sim.state.vehicles.iter().find(|v| v.id == vehicle_id) {
+            if let Some(vehicle) = vehicle_for_window(&ctx.sim, vehicle_id) {
                 open_order_edit_for_vehicle(
                     &mut ctx.order_state,
                     &mut ctx.vehicle_chain,
@@ -141,7 +164,7 @@ pub(crate) fn apply_intent(intent: MapClickIntent, ctx: &mut IntentApplyContext,
             }
         }
         MapClickIntent::SelectVehicleOnMap(vehicle_id) => {
-            if let Some(vehicle) = ctx.sim.state.vehicles.iter().find(|v| v.id == vehicle_id) {
+            if let Some(vehicle) = vehicle_for_window(&ctx.sim, vehicle_id) {
                 selection::select_vehicle_on_map(
                     &mut ctx.order_state,
                     &mut ctx.depot_state,
@@ -864,6 +887,20 @@ mod tests {
         });
         assert_eq!(intent, MapClickIntent::HandleOrderDestination(pos));
         intent
+    }
+
+    #[test]
+    fn clicking_a_wagon_opens_its_train_even_before_the_first_tick() {
+        let mut sim = SimWorld::default();
+        let p = TileCoord::new(51, 6);
+        let mut head = Vehicle::new(2902, VehicleKind::Train, p, p);
+        let mut wagon = Vehicle::new(2926, VehicleKind::Train, p, p);
+        head.next_unit = Some(wagon.id);
+        wagon.prev_unit = Some(head.id);
+        sim.state.vehicles = vec![wagon, head];
+        assert_eq!(vehicle_for_window(&sim, 2926).map(|v| v.id), Some(2902));
+        sim.state.runtime.fleet_index.rebuild(&sim.state.vehicles);
+        assert_eq!(vehicle_for_window(&sim, 2926).map(|v| v.id), Some(2902));
     }
 
     #[test]

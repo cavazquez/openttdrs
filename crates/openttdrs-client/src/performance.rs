@@ -188,6 +188,12 @@ fn install_clock_probe(app: &mut App, hz: u32) {
             let (x, y) = value.split_once(',')?;
             Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))
         });
+    if std::env::var_os("OPENTTDRS_CLOCK_UI").is_some() {
+        app.add_systems(
+            Last,
+            crate::ui::trace_gameplay.run_if(in_state(ClientScreen::InGame)),
+        );
+    }
     let mut placed = false;
     app.add_systems(
         Last,

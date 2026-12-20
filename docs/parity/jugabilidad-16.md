@@ -150,6 +150,62 @@ for gesto in drag arrow zoom; do
 done
 ```
 
+## Construcción y andenes en Sonwood
+
+El comparador de [autorraíl](../../scripts/compare_autorail_16.py) alisa doce
+casillas en una copia de Sonwood. El de [andén](../../scripts/compare_platform_16.py)
+extiende la estación 0 a cuatro casillas y coloca el tren 1 (ID 2) detenido
+sobre ella. Antes de modificar una copia se comprueba la huella del SAV.
+Ambos leen el resultado visible en X11 y el estado de la partida. Las trazas
+incluyen las huellas de cada binario y la primera muestra que cayó en otro
+intervalo de presentación.
+
+Cada fila reúne 20 gestos por motor a 30 Hz, con resolución de 640 × 480,
+zoom normal y OpenGFX. Se ejecutó primero el original y después el port.
+Los tres valores son mediana, p95 y máximo en ms. El margen de p95 es
+33,33 ms adicionales. En las seis series hubo cero entradas perdidas y cero
+duplicadas.
+
+| Gesto y registro | OpenTTD 16.0 | Port |
+| --- | ---: | ---: |
+| [Vista previa](traces/autorail-preview-16.json.xz), 240 centros | 17,93 / 32,85 / 35,81 | 29,65 / 45,46 / 47,37 |
+| [Soltar y construir](traces/autorail-build-16.json.xz) | 17,64 / 32,85 / 33,07 | 31,55 / 46,83 / 48,10 |
+| [Cancelar con Escape](traces/autorail-cancel-16.json.xz) | 17,80 / 31,31 / 32,32 | 29,27 / 44,58 / 45,09 |
+| [Elegir la locomotora](traces/platform-click-16.json.xz) | 17,43 / 32,38 / 35,41 | 30,60 / 43,36 / 196,74 |
+| [Orden desde la primera casilla](traces/platform-click-16.json.xz) | 18,58 / 31,29 / 35,55 | 42,75 / 60,85 / 64,68 |
+| [Orden desde la última casilla](traces/platform-click-16.json.xz) | 16,72 / 31,28 / 31,61 | 43,48 / 57,06 / 97,67 |
+
+La vista previa sigue doce centros a cuatro casillas por segundo. Se detectan
+dos líneas claras sobre la diagonal del suelo. Al soltar, el mapa cambia
+una vez de 0 a 4095 en la máscara de vías. Los precios son distintos,
+1.080 en OpenTTD y 1.200 en el port, con gastos de marcha por separado.
+[Antes de actualizar el mapa después de la entrada](traces/autorail-build-before-16.json.xz),
+el p95 del port era de 77,69 ms. Al cancelar sobre ocho casillas, Escape
+desactiva la herramienta y conserva la barra. Ni soltar ni el clic siguiente
+construyen. El primer gesto de cada serie de vía ya cruza un intervalo
+adicional en el port.
+
+El primer clic de selección tardó 196,74 ms en el port. El p95 cumple el
+margen, pero la apertura inicial sigue siendo perceptible. El original deja
+una ventana de estación detrás de la del tren y el port abre sólo la del
+tren. El espacio vacío abre la estación en ambos. Un tren detenido por el
+jugador no gasta la noticia de primera llegada. Con la herramienta de órdenes,
+las dos puntas producen una única orden nueva hacia la estación 0. La lista
+pasa de una a dos y se restablece entre gestos. El original activa Ir a
+automáticamente y en el port se elige Ir a y luego Elegir en el mapa.
+
+Para repetir, aplicar en orden `clock.patch` y `ui.patch` de
+[los parches de observación](../../patches/openttd-16.0-clock/) con
+`git apply --unidiff-zero` en una copia del original 16.0. Compilar con SDL y
+usar el port en modo release. Se usó Xvfb con Vulkan por software y Mesa
+llvmpipe. El registro de controles se habilita sólo dentro de estas pruebas.
+
+```sh
+for prueba in autorail platform; do
+    xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/compare_${prueba}_16.py --native /ruta/a/openttd --client target/release/openttdrs-client --out "/tmp/$prueba.json"
+done
+```
+
 ## Cómo preparar una comparación
 
 1. Usar la misma computadora, resolución, escala de interfaz, tema gráfico,

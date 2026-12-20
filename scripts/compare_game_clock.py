@@ -110,6 +110,8 @@ def launch(
     folder,
     save=SAVE,
     center="0,-2006",
+    quick_save=False,
+    trace_ui=False,
     language=None,
 ):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENTTDRS_")}
@@ -166,6 +168,13 @@ def launch(
         command = [binary]
     if language:
         env["OPENTTDRS_LANGUAGE"] = language
+    if trace_ui:
+        env["OPENTTDRS_CLOCK_UI"] = "1"
+    if quick_save:
+        # Both paths belong to an initially empty temporary working directory.
+        env["OPENTTDRS_CLOCK_SAVE" if native else "OPENTTDRS_JSON_SAVE"] = str(
+            folder / "snapshot.sav"
+        )
     return subprocess.Popen(
         command,
         cwd=folder,

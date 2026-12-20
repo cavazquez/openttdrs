@@ -6,6 +6,11 @@ use crate::{CargoType, GameState, Station, VehicleKind};
 /// Se marca al llegar, aun si no hay carga que transferir.
 pub(crate) fn first_arrival(state: &mut GameState, vehicle_idx: usize, station_idx: usize) {
     let v = &state.vehicles[vehicle_idx];
+    // Un vehículo detenido por su propietario sobre una terminal todavía
+    // no ha comenzado el servicio. El chequeo de carga también lo visita.
+    if !v.running || v.crashed {
+        return;
+    }
     let kind = v.kind;
     let station = &mut state.stations[station_idx];
     let freight_tram = kind == VehicleKind::Tram
@@ -64,6 +69,25 @@ pub(crate) fn first_arrival(state: &mut GameState, vehicle_idx: usize, station_i
 mod tests {
     use super::*;
     use crate::{CompanyId, NewsDisplayMode, NewsDisplaySettings, StopKind, TileCoord, Vehicle};
+
+    #[test]
+    fn parked_train_does_not_use_up_the_first_arrival() {
+        let pos = TileCoord::new(3, 3);
+        let mut state = GameState::new(8, 8);
+        state
+            .stations
+            .push(Station::new_with_kind(pos, StopKind::RailStation));
+        state
+            .vehicles
+            .push(Vehicle::new(2, VehicleKind::Train, pos, pos));
+        state.vehicles[0].running = false;
+        first_arrival(&mut state, 0, 0);
+        assert!(state.news.items.is_empty());
+        assert_eq!(state.stations[0].had_vehicle_of_type, 0);
+        state.vehicles[0].running = true;
+        first_arrival(&mut state, 0, 0);
+        assert_eq!(state.news.items.len(), 1);
+    }
 
     #[test]
     fn first_service_is_shared_across_owners_and_matching_road_types() {

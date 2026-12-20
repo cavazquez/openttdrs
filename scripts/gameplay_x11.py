@@ -1,4 +1,4 @@
-"""Inputs and root-window samples on a dedicated Xvfb display only."""
+"""Inputs and root-window samples on a dedicated X11 display only."""
 
 import ctypes as c
 from pathlib import Path
@@ -27,6 +27,7 @@ class Session:
         trace_ui=False,
         language=None,
         blitter=None,
+        hardware=False,
     ):
         self.folder = tempfile.TemporaryDirectory()
         self.display = clock.Display()
@@ -36,6 +37,7 @@ class Session:
         self.d = self.display.display
         self.root = c.c_ulong(self.x.XDefaultRootWindow(self.d))
         self.native = native
+        self.hardware = hardware
         self.buf = []
         self.ticks = []
         self.views = []
@@ -53,6 +55,7 @@ class Session:
             trace_ui,
             language,
             blitter,
+            hardware,
         )
         self.io = threading.Thread(target=self.read, daemon=True)
         self.io.start()

@@ -114,6 +114,7 @@ def launch(
     trace_ui=False,
     language=None,
     blitter=None,
+    hardware=False,
 ):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENTTDRS_")}
     env.pop("WAYLAND_DISPLAY", None)
@@ -131,10 +132,13 @@ def launch(
         languages = {"en": "english", "es": "spanish"}
         cfg.write_text(
             f"[gui]\nrefresh_rate = {hz}\nautosave_interval = 0\n"
-            "[misc]\nvideo_hw_accel = false\nvideo_vsync = false\n"
+            f"[misc]\nvideo_hw_accel = {str(hardware).lower()}\nvideo_vsync = false\n"
             + (f"language = {languages[language]}.lng\n" if language else "")
         )
-        env.update(SDL_VIDEODRIVER="x11", SDL_RENDER_DRIVER="software")
+        env.update(
+            SDL_VIDEODRIVER="x11",
+            SDL_RENDER_DRIVER="opengl" if hardware else "software",
+        )
         command = [
             binary,
             "-c",
@@ -142,7 +146,7 @@ def launch(
             "-x",
             "-X",
             "-v",
-            "sdl",
+            "sdl-opengl" if hardware else "sdl",
             "-s",
             "null",
             "-m",

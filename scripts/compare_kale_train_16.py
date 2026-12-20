@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 from compare_camera_16 import camera, frame_phase
-from compare_pause import F1, HZ, KALE, clock, sample, summarize
+from compare_pause import F1, HZ, KALE, clock, summarize
 from compare_platform_16 import click, ui
 from gameplay_x11 import Session
 from parse_sav import decompress
@@ -61,7 +61,12 @@ def open_train(g):
     if g.native:
         # The native save starts with its link-graph update running.
         time.sleep(3.4)
-    if not g.ticks or sample(g)[1]:
+    # A GPU can change glyph antialiasing, so do not infer the pause
+    # state from an exact software-rendered label. The port was paused
+    # before opening the window. OpenTTD can resume on its own.
+    ticks = len(g.ticks)
+    time.sleep(0.2)
+    if len(g.ticks) == ticks:
         g.key(F1, True)
         time.sleep(0.10)
         g.key(F1, False)
@@ -225,7 +230,9 @@ def drag_window(g, i):
     time.sleep(0.21)
     g.button(1, False)
     time.sleep(0.25)
-    color = (140, 68, 28) if g.native else (72, 61, 158)
+    # Compare the same left edge, including the title's X offset. Only the
+    # quantised blue channel differs on Mesa RADV versus llvmpipe (BGR).
+    color = (140, 68, 28) if g.native else (71 if g.hardware else 72, 61, 158)
     offset = 28 if g.native else 17
 
     def left():
@@ -241,6 +248,7 @@ def drag_window(g, i):
     g.button(1, True)
     time.sleep(0.15)
     frame_phase(g, i)
+    ticks = len(g.ticks)
     origin = time.monotonic_ns()
     inputs = []
     series = []
@@ -264,7 +272,12 @@ def drag_window(g, i):
     lift = g.button(1, False)
     time.sleep(0.24)
     _, final = left()
-    if abs(final - base - 300) > 1 or camera(g.last_view) != old or ui(g)[0] != TRAIN:
+    if (
+        len(g.ticks) == ticks
+        or abs(final - base - 300) > 1
+        or camera(g.last_view) != old
+        or ui(g)[0] != TRAIN
+    ):
         raise ValueError(("End", final, base, old, camera(g.last_view)))
     latencies = []
     gaps = []
@@ -277,6 +290,9 @@ def drag_window(g, i):
             id=i,
             base=base,
             end=final,
+            title_bgr=color,
+            ticks=len(g.ticks) - ticks,
+            final_map=camera(g.last_view),
             inputs=inputs,
             series=series,
             release=lift,
@@ -301,9 +317,15 @@ def main():
         type=Path,
         help="Reuse a complete native run with identical binary, save and settings",
     )
+    parser.add_argument(
+        "--hardware",
+        action="store_true",
+        help="Use OpenTTD SDL OpenGL and the Vulkan GPU on a dedicated DRI3 display",
+    )
     args = parser.parse_args()
     data = dict(
         hz=HZ,
+        video="sdl-opengl/vulkan" if args.hardware else "sdl/vulkan",
         resolution=[640, 480],
         save=clock.digest(KALE),
         passed=False,
@@ -323,6 +345,7 @@ def main():
                         data[k] != previous[k]
                         for k in ("hz", "resolution", "save", "action", "viewport_copy")
                     )
+                    or data["video"] != previous.get("video", "sdl/vulkan")
                     or ref["sha256"] != clock.digest(binary)
                     or len(ref["rows"]) != args.repeat
                     or any(
@@ -340,7 +363,13 @@ def main():
             )
             for i in range(1, args.repeat + 1):
                 g = Session(
-                    binary.resolve(), native, HZ, path, "-1440,-928", trace_ui=True
+                    binary.resolve(),
+                    native,
+                    HZ,
+                    path,
+                    "-1440,-928",
+                    trace_ui=True,
+                    hardware=args.hardware,
                 )
                 try:
                     open_train(g)

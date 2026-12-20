@@ -101,3 +101,17 @@ python3 scripts/compare_renderer_upgrade.py \
 Omitir el presupuesto ejecuta el chequeo estricto. Las capturas runtime de
 Órdenes usan perfiles efímeros ES/EN × 1280×720/1920×1080 × escala 1/2 y los
 ROIs fijos existentes; no reemplazan sus referencias versionadas.
+
+Para evaluar una escena con objetos registrados se puede añadir
+`--objects artifacts/kale-coast/objects.json`, con imágenes de la
+[misma escena de la costa](vagones-kale-16.md#comprobación-por-objeto).
+Cada clave del JSON identifica una escala y contiene una lista de objetos.
+Cada objeto identifica una región `box` [x, y, ancho, alto], una lista
+`colors` de colores RGB y un `id` único dentro del zoom. Usar `empty: true`
+para regiones donde esos colores no pueden aparecer. Se exigen los seis
+zooms. La comparación se hace directamente contra OpenTTD sin desplazar
+ni realinear los recortes. Cualquier diferencia de máscara bloquea la
+aceptación, además del presupuesto global de píxeles que empeoran. El informe
+conserva la cantidad de ausentes, sobrantes y el desplazamiento cuando
+la máscara completa se trasladó. Las escenas sin perfil siguen usando
+únicamente el criterio global.

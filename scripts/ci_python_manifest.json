@@ -123,6 +123,7 @@
     "scripts/test_fuzz_regression_corpus.py",
     "scripts/test_fuzz_replay_workflow.py",
     "scripts/test_parity_docs_portability.py",
+    "scripts/compare_kale_coast.py",
     "scripts/compare_renderer_upgrade.py",
     "scripts/test_compare_renderer_upgrade.py"
   ],

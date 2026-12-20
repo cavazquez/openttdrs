@@ -26,6 +26,7 @@ class Session:
         quick_save=False,
         trace_ui=False,
         language=None,
+        blitter=None,
     ):
         self.folder = tempfile.TemporaryDirectory()
         self.display = clock.Display()
@@ -51,6 +52,7 @@ class Session:
             quick_save,
             trace_ui,
             language,
+            blitter,
         )
         self.io = threading.Thread(target=self.read, daemon=True)
         self.io.start()

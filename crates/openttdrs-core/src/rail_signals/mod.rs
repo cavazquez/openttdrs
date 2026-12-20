@@ -35,7 +35,10 @@ pub use routing::{
     train_blocked_by_signal, train_blocked_by_signal_with_catalog, train_blocked_by_traffic,
     train_facing_head_on_traffic, yapf_routing_signal,
 };
-pub(crate) use routing::{train_blocked_by_traffic_indexed, train_facing_head_on_traffic_indexed};
+pub(crate) use routing::{
+    train_blocked_by_traffic_indexed, train_blocked_by_traffic_live,
+    train_facing_head_on_traffic_live,
+};
 
 pub use update::{
     SIG_GLOB_UPDATE, SignalGlobEntry, SignalGlobSet, SignalSpatialIndex,

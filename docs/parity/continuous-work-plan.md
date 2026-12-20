@@ -21,7 +21,9 @@ locales y criterios independientes. No reactiva las brechas históricas V1.
 
 El [Snap `0.2.0`](https://snapcraft.io/openttdrs) para Linux amd64 en `latest/edge`
 incorpora los casos de 16.0 completados en `bcd5c911`. Las
-[notas de la versión](../../RELEASE_NOTES.md) resumen las novedades.
+[notas de la versión](../../RELEASE_NOTES.md) resumen las novedades. El
+[control de capturas](snap-020.md) detalla los seis zooms y la diferencia
+pendiente frente a la revisión 6.
 
 La [prerelease de escritorio `v0.1.0-alpha.6`](https://github.com/cavazquez/openttdrs/releases/tag/v0.1.0-alpha.6)
 corresponde al corte anterior, distribuido también como revisión 6 del Snap.

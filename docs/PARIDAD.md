@@ -1595,10 +1595,8 @@ Cada tarea tiene un gesto o una observación y un control independiente.
 | Flota | [#632 Evitar tirones de cámara al cruzar una estación con toda la flota de Kale](https://github.com/cavazquez/openttdrs/issues/632) |
 | Seguimiento | [#637 Seguir al tren con doble clic en Centrar](https://github.com/cavazquez/openttdrs/issues/637) |
 | Seguimiento | [#638 Devolver el control al jugador al arrastrar durante el seguimiento](https://github.com/cavazquez/openttdrs/issues/638) |
-| Interfaz | [#644 Abrir la lista de trenes sin bloquear la partida de Kale](https://github.com/cavazquez/openttdrs/issues/644) |
 | Interfaz | [#645 Arrastrar la ventana de un vehículo sin que se despegue del cursor](https://github.com/cavazquez/openttdrs/issues/645) |
 | Controles | [#646 Pausar una flota grande con una sola pulsación de F1](https://github.com/cavazquez/openttdrs/issues/646) |
-| Partidas | [#647 Conservar la respuesta de la cámara mientras se guarda un SAV](https://github.com/cavazquez/openttdrs/issues/647) |
 
 <!-- active-parity-backlog:end -->
 
@@ -1790,6 +1788,19 @@ de precio, de ventanas secundarias y de latencia.
 | Construcción | [#641 Cancelar un trazado con Escape sin construir al soltar](https://github.com/cavazquez/openttdrs/issues/641) |
 | Selección | [#642 Poder elegir un tren detenido sobre un andén con un clic](https://github.com/cavazquez/openttdrs/issues/642) |
 | Órdenes | [#643 Aceptar cualquier casilla del andén al dar una orden Ir a](https://github.com/cavazquez/openttdrs/issues/643) |
+
+### Flota y guardado en Kale
+
+La [lista y el guardado en marcha](parity/jugabilidad-16.md#lista-y-guardado-en-marcha)
+se midieron con 3.293 vehículos. Cada selección abrió el tren 1 entre 151
+cabeceras y se reabrieron los seis archivos creados durante el arrastre.
+La [prueba de vagones](parity/vagones-kale-16.md) contrasta las direcciones
+y las casillas contra el SAV de origen y sigue la curva del tren 138.
+
+| Área | Criterio verificado |
+| --- | --- |
+| Interfaz | [#644 Abrir la lista de trenes sin bloquear la partida de Kale](https://github.com/cavazquez/openttdrs/issues/644) |
+| Partidas | [#647 Conservar la respuesta de la cámara mientras se guarda un SAV](https://github.com/cavazquez/openttdrs/issues/647) |
 
 ### Registro técnico de los padres retirados
 

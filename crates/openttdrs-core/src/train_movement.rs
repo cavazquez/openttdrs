@@ -414,6 +414,50 @@ pub(crate) fn rail_span_end(map: &crate::Map, from: crate::TileCoord) -> Option<
     }
 }
 
+/// Altura efectiva bajo un tren en niveles y píxeles adicionales.
+/// La vía puede estar nivelada sobre la pendiente natural. En un puente
+/// se consulta la rampa lógica incluso al pasar por encima de otra vía.
+#[must_use]
+pub fn train_surface_height(
+    map: &crate::Map,
+    pos: crate::TileCoord,
+    span_offset: u16,
+    x: f32,
+    y: f32,
+) -> (u8, u8) {
+    use crate::TileKind;
+    use crate::map::{
+        SLOPE_NE, SLOPE_NW, SLOPE_SE, SLOPE_STEEP, SLOPE_SW, bridge_surface_slope_and_z,
+        partial_pixel_z, rail_surface_slope_and_z, tile_slope_and_z,
+    };
+
+    let (tileh, base) = tile_slope_and_z(map, pos).unwrap_or_default();
+    let Some(tile) = map.get(pos) else {
+        return (base, 0);
+    };
+    match tile.kind {
+        TileKind::Rail => {
+            let (surface, dz) = rail_surface_slope_and_z(tileh, tile.m5 & 0x3f);
+            (base.saturating_add(dz), partial_pixel_z(x, y, surface))
+        }
+        TileKind::Station | TileKind::RailDepot => {
+            let rise = u8::from(tileh != 0) + u8::from(tileh & SLOPE_STEEP != 0);
+            (base.saturating_add(rise), 0)
+        }
+        TileKind::RailTunnel => (base, 0),
+        TileKind::RailBridge => {
+            let (slope, foundation) = bridge_surface_slope_and_z(tileh, tile.m5 & 1 == 0);
+            let ramp_z = base.saturating_add(foundation);
+            if span_offset > 0 || slope != 0 {
+                return (ramp_z.saturating_add(1), 0);
+            }
+            let incline = [SLOPE_NE, SLOPE_SE, SLOPE_SW, SLOPE_NW][usize::from(tile.m5 & 3)];
+            (ramp_z, partial_pixel_z(x, y, incline))
+        }
+        _ => (base, partial_pixel_z(x, y, tileh)),
+    }
+}
+
 /// Distancia entre bocas y rumbo físico en un puente o túnel.
 pub(crate) fn rail_span_step(
     map: &crate::Map,
@@ -471,6 +515,26 @@ pub fn train_depot_subtile(mouth: u8, progress: f32) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::{DIR_NE, DIR_SE};
+
+    #[test]
+    fn train_rides_the_raised_coastal_track_and_level_platform() {
+        use crate::{Map, RAIL_TB_LOWER, TileCoord, TileKind};
+        let pos = TileCoord::new(2, 2);
+        let mut map = Map::new_flat(8, 8, 0);
+        map.set_kind(pos, TileKind::Rail).unwrap();
+        map.set_mapt_m5(pos, 0x10, RAIL_TB_LOWER).unwrap();
+        map.set_height(TileCoord::new(3, 3), 1).unwrap();
+        let z = |map: &Map, x, y| {
+            let (base, dz) = train_surface_height(map, pos, 0, x, y);
+            base * 8 + dz
+        };
+        // Kale (182,28), unidad 1697. El suelo a media ladera está a 4 px.
+        assert_eq!(z(&map, 13.0, 10.0), 8);
+        map.set_kind(pos, TileKind::Station).unwrap();
+        assert_eq!(z(&map, 2.0, 3.0), 8);
+        map.set_kind(pos, TileKind::RailTunnel).unwrap();
+        assert_eq!(z(&map, 13.0, 10.0), 0);
+    }
 
     #[test]
     fn tunnel_hides_train_matches_visibility_frame() {

@@ -49,6 +49,21 @@ fn kale_train_orientation_and_tiles_match_vehs() {
                 head.id,
                 unit.id
             );
+            let (x, y) = openttdrs_core::vehicle_subtile_at_with_map(unit, pose, Some(&state.map));
+            let (base, dz) = openttdrs_core::train_movement::train_surface_height(
+                &state.map,
+                pose.pos,
+                pose.train_span_offset,
+                x,
+                y,
+            );
+            assert_eq!(
+                i32::from(base) * 8 + i32::from(dz),
+                native.z_pos,
+                "wrong height for head {}, unit {}",
+                head.id,
+                unit.id
+            );
             if unit.is_consist_head() {
                 heads += 1;
             } else {

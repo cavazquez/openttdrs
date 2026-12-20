@@ -43,7 +43,7 @@ pub(crate) fn vehicle_draw_anchor_from_pose(
 ) -> (Vec2, u8, i32, i32) {
     let (sub_x, sub_y) = vehicle_subtile_at_with_map(v, pose, Some(map));
     let tile = physical_tile(v, pose);
-    let (base_z, sub_z) = vehicle_surface(map, pose, sub_x, sub_y);
+    let (base_z, sub_z) = vehicle_surface(v, map, pose, sub_x, sub_y);
     let anchor = road_vehicle_tile_anchor(tile.x, tile.y, sub_x, sub_y, sub_z);
     (anchor, base_z, tile.x, tile.y)
 }
@@ -52,24 +52,24 @@ fn physical_tile(v: &Vehicle, pose: openttdrs_core::VehiclePose) -> TileCoord {
     pose.physical_tile(pose.train_route.map_or(v.direction, |r| r.0))
 }
 
-/// `GetSlopePixelZ_TunnelBridge`. Un tablero puede pasar por encima de
-/// otra vía. La altura y la inclinación las determina la rampa del tren.
-fn vehicle_surface(map: &Map, pose: openttdrs_core::VehiclePose, x: f32, y: f32) -> (u8, f32) {
-    use openttdrs_core::map::{SLOPE_NE, SLOPE_NW, SLOPE_SE, SLOPE_SW, bridge_surface_slope_and_z};
-    let (tileh, _) = tile_slope_and_min_z(map, pose.pos.x as u32, pose.pos.y as u32);
-    let base = tile_min_z(map, pose.pos);
-    if let Some(tile) = map
-        .get(pose.pos)
-        .filter(|tile| tile.kind == TileKind::RailBridge)
-    {
-        let (slope, foundation) = bridge_surface_slope_and_z(tileh, tile.m5 & 1 == 0);
-        let ramp_z = base.saturating_add(foundation);
-        if pose.train_span_offset > 0 || slope != 0 {
-            return (ramp_z.saturating_add(1), 0.0);
-        }
-        let incline = [SLOPE_NE, SLOPE_SE, SLOPE_SW, SLOPE_NW][usize::from(tile.m5 & 3)];
-        return (ramp_z, slope_dz_at_subtile(x, y, incline));
+fn vehicle_surface(
+    v: &Vehicle,
+    map: &Map,
+    pose: openttdrs_core::VehiclePose,
+    x: f32,
+    y: f32,
+) -> (u8, f32) {
+    if v.kind == VehicleKind::Train {
+        let (base, dz) = openttdrs_core::train_movement::train_surface_height(
+            map,
+            pose.pos,
+            pose.train_span_offset,
+            x,
+            y,
+        );
+        return (base, f32::from(dz));
     }
+    let (tileh, base) = tile_slope_and_min_z(map, pose.pos.x as u32, pose.pos.y as u32);
     (base, slope_dz_at_subtile(x, y, tileh))
 }
 
@@ -197,15 +197,14 @@ pub(crate) fn vehicle_parent_bounds(
         .y
         .saturating_mul(16)
         .saturating_add(sub_y.round() as i32);
-    let (base, ramp_dz) =
-        if v.kind == VehicleKind::Train && map.get_kind(pose.pos) == Some(TileKind::RailBridge) {
-            vehicle_surface(map, pose, sub_x, sub_y)
-        } else {
-            (tile_min_z(map, pose.pos), 0.0)
-        };
+    let (base, surface_dz) = if v.kind == VehicleKind::Train {
+        vehicle_surface(v, map, pose, sub_x, sub_y)
+    } else {
+        (tile_min_z(map, pose.pos), 0.0)
+    };
     let world_z = i32::from(base)
         .saturating_mul(i32::from(openttdrs_core::TILE_PIXEL_HEIGHT))
-        .saturating_add(ramp_dz as i32)
+        .saturating_add(surface_dz as i32)
         .saturating_add(
             i32::from(v.altitude).saturating_mul(i32::from(openttdrs_core::TILE_PIXEL_HEIGHT)),
         );

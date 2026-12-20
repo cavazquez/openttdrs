@@ -7,7 +7,7 @@ use openttdrs_core::map::slope::{partial_pixel_z, tile_slope_and_z};
 use openttdrs_core::prelude::*;
 
 use crate::bevy_app::UpdateSet;
-use crate::iso::{HEIGHT_PX, ISO_QH, iso};
+use crate::iso::{HEIGHT_PX, ISO_QH, OPENTTD_ZOOM_BASE, iso};
 use crate::render::{
     MapPreviewCamera, PrimaryGameCamera, clamp_ortho_scale, large_map_viewport_cull_enabled,
 };
@@ -100,7 +100,6 @@ pub fn tile_camera_world_pos(map: &Map, coord: TileCoord) -> Vec2 {
 }
 
 const OPENTTD_TILE_SIZE: i32 = 16;
-const OPENTTD_ZOOM_BASE: i32 = 4;
 
 /// Convierte un punto virtual de OpenTTD al punto de mundo 3D que usa su
 /// `InverseRemapCoords2`, conservando el redondeo entero del oráculo.

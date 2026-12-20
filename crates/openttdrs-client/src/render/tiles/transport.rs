@@ -12,7 +12,7 @@ use super::{
     spawn_rail_foundation, spawn_road_foundation,
 };
 use crate::iso::{
-    GROUND_SPRITE_CENTER_X_OFFSET, HEIGHT_PX, TILE_HALF_H, full_tile_sprite_pos,
+    GROUND_SPRITE_CENTER_X_OFFSET, HEIGHT_PX, OPENTTD_ZOOM_BASE, TILE_HALF_H, full_tile_sprite_pos,
     full_tile_sprite_pos_half, ground_draw_z, ground_tile_pos_half, overlay_pos, remap_tile_offset,
     shore_png_index, shore_sprite_half_h, slope_half_h, slope_sprite_offset, sortable_draw_z,
     tile_pos_half,
@@ -1092,17 +1092,16 @@ const fn pbs_track_sprite_extra_y(track_bit: u8, surface_tileh: u8) -> i32 {
         _ => 0,
     };
     if slope_bit != 0 && surface_tileh & slope_bit != 0 {
-        -32
+        -(openttdrs_core::TILE_PIXEL_HEIGHT as i32) * OPENTTD_ZOOM_BASE
     } else {
         0
     }
 }
 
-/// Convierte el desplazamiento de pantalla de OpenTTD (Y hacia abajo) a la
-/// coordenada de Bevy (Y hacia arriba). Ambos ya están en píxeles del sprite
-/// OpenGFX, por lo que sólo cambia el signo.
+/// DrawGroundSpriteAt multiplica el desplazamiento por ZOOM_BASE para la
+/// traza. Bevy dibuja en píxeles de zoom normal, con Y hacia arriba.
 const fn pbs_extra_y_in_bevy(extra_y: i32) -> f32 {
-    -(extra_y as f32)
+    -(extra_y as f32) / OPENTTD_ZOOM_BASE as f32
 }
 
 fn record_rail_pbs_trace(sprite_id: u32, fallback: bool, mode: RailTrackTraceMode, extra_y: i32) {
@@ -3454,12 +3453,14 @@ pub(crate) fn spawn_rail_tile(
                 };
                 let offset = rail_pbs_reservation_offset(sid);
                 let bevy_extra_y = pbs_extra_y_in_bevy(extra_y);
-                let base = full_tile_sprite_pos_half(
+                // La reserva tiene su propio anclaje NFO relativo al vértice
+                // norte. El centro del terreno inclinado desplazaría también
+                // la reserva al variar la altura del sprite de suelo.
+                let base = full_tile_sprite_pos(
                     ctx.tx_i32(),
                     ctx.ty_i32(),
                     pass_base_z[pass_index],
                     0.026 + pbs_layer_index as f32 * 0.0004,
-                    pass_half_h[pass_index],
                 );
                 let position = base + Vec3::new(offset.x, offset.y + bevy_extra_y, 0.0);
                 if matches!(mode, RailTrackTraceMode::FoundationChild(_))
@@ -4171,7 +4172,7 @@ mod tests {
         assert_eq!(pbs_track_sprite_extra_y(RAIL_TB_UPPER, 0x07), 0);
         assert_eq!(pbs_track_sprite_extra_y(RAIL_TB_LOWER, 0x0D), 0);
 
-        assert_eq!(pbs_extra_y_in_bevy(-32), 32.0);
+        assert_eq!(pbs_extra_y_in_bevy(-32), 8.0);
         assert_eq!(pbs_extra_y_in_bevy(0), 0.0);
     }
 

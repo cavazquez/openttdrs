@@ -8076,6 +8076,76 @@ fn kale_bridge_draw_origins_match_native_oracle() {
 }
 
 #[test]
+fn coastal_reservation_stays_on_the_raised_track_in_kale() {
+    // Kale (182,28): a reserved lower piece on the S corner next to water.
+    // The 40x7 SINGLE_S sprite starts at (-19,20) relative to the north
+    // vertex. DrawTrackBits raises the track by one TILE_HEIGHT (8 px).
+    let assets = boot_assets_app();
+    let expected = assets
+        .pbs_rail_sprite(1008)
+        .expect("reserved lower track")
+        .clone();
+    let mut map = fresh_map8();
+    let mut rail = tile_template();
+    rail.kind = TileKind::Rail;
+    rail.mapt = 0x10;
+    rail.m5 = openttdrs_core::RAIL_TB_LOWER;
+    rail.m2_hi = 4;
+    map.set_tile(TileCoord::new(1, 1), rail)
+        .expect("coastal track");
+    map.set_height(TileCoord::new(2, 2), 1).expect("raised S");
+    let grid = RenderGrid::from_map(&map, 8, 8);
+    let mut world = World::new();
+    world.insert_resource(TsMap(map));
+    world.insert_resource(TsGrid(grid));
+    world.insert_resource(TsAssets(assets));
+    world
+        .run_system_once(
+            |mut commands: Commands, m: Res<TsMap>, g: Res<TsGrid>, a: Res<TsAssets>| {
+                let mut rail_layers = Vec::new();
+                spawn_rail_tile(
+                    &mut commands,
+                    &m.0,
+                    m.0.dimensions(),
+                    &a.0,
+                    None,
+                    None,
+                    &TileRenderContext::new(&m.0, &g.0, 1, 1),
+                    4.0,
+                    &mut rail_layers,
+                    TEST_CLIMATE,
+                    true,
+                    false,
+                    false,
+                    &[],
+                    None,
+                    &[],
+                    &[],
+                    &[],
+                    &[],
+                    &openttdrs_core::RailTypeRuntimeProps::defaults(),
+                    None,
+                    &[],
+                    &[],
+                    None,
+                    None,
+                    0,
+                    &[],
+                );
+            },
+        )
+        .expect("sloped rail spawn");
+
+    let anchors: Vec<_> = world
+        .query::<(&Sprite, &Transform)>()
+        .iter(&world)
+        .filter(|(sprite, _)| expected.matches(sprite))
+        .map(|(_, t)| t.translation.truncate() - crate::iso::iso(1, 1))
+        .collect();
+    assert_eq!(anchors, [Vec2::new(-19.0 + 20.0, -(20.0 - 8.0 + 3.5))]);
+}
+
+#[test]
 fn sloped_rail_track_attaches_to_its_foundation_parent() {
     let assets = boot_assets_app();
     let mut map = fresh_map8();

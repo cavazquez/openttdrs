@@ -167,8 +167,11 @@ fn normalize_clean_map_shot_preferences(prefs: &mut ClientPreferences) {
     // renderizar. El perfil debe reflejarlo aunque el usuario tuviera la
     // animación completa activa en su configuración.
     prefs.full_animation = false;
-    prefs.transparency_opt = 0;
-    prefs.invisibility_opt = 0;
+    // El pase de zoom vuelve a mostrar los letreros ya instanciados.
+    // Excluirlos desde la creación, igual que los nombres de estación.
+    let signs = crate::sprites::TransparencyOption::Signs.bit();
+    prefs.transparency_opt = signs;
+    prefs.invisibility_opt = signs;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1307,7 +1310,8 @@ impl Plugin for WindowsShotPlugin {
                     // framebuffer del mapa libre para la comparación raster.
                     hide_map_shot_ui
                         .run_if(in_state(ClientScreen::InGame))
-                        .after(UpdateSet::Ui),
+                        .after(UpdateSet::Ui)
+                        .before(UpdateSet::RenderRefresh),
                     map_shot_driver
                         .run_if(in_state(ClientScreen::InGame))
                         // El driver fija cámara/zoom y pide remap. Debe correr
@@ -2423,8 +2427,9 @@ mod tests {
         assert!(!prefs.show_station_labels);
         assert_eq!(prefs.smoke_amount, 0);
         assert!(prefs.full_detail);
-        assert_eq!(prefs.transparency_opt, 0);
-        assert_eq!(prefs.invisibility_opt, 0);
+        let signs = crate::sprites::TransparencyOption::Signs.bit();
+        assert_eq!(prefs.transparency_opt, signs);
+        assert_eq!(prefs.invisibility_opt, signs);
         // La pausa de la captura, no este perfil, congela las animaciones.
         assert!(!prefs.full_animation);
         assert!(!guard.apply_clean_profile(&mut prefs));

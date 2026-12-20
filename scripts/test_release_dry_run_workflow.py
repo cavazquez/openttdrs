@@ -28,6 +28,7 @@ REPORT = ROOT / "scripts" / "write_release_report.py"
 APT_PACKAGES = ROOT / ".github" / "apt-packages.txt"
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from check_release_metadata import valid_version  # noqa: E402
 from window_visual_regression import PngImage, write_png  # noqa: E402
 
 
@@ -48,6 +49,14 @@ def write_graphical_frame(path: Path, offset: int) -> None:
 
 
 class ReleaseDryRunWorkflowTest(unittest.TestCase):
+    def test_release_and_alpha_versions(self) -> None:
+        for version in ("0.2.0", "0.1.0-alpha.6", "10.12.13"):
+            with self.subTest(version=version):
+                self.assertTrue(valid_version(version))
+        for version in ("v0.2.0", "0.2", "0.02.0", "0.2.0-alpha.", "0.2.0-alpha.06"):
+            with self.subTest(version=version):
+                self.assertFalse(valid_version(version))
+
     def test_workflow_keeps_three_platform_dry_run_and_tag_gates(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         for marker in (

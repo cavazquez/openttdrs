@@ -1,16 +1,16 @@
 name: openttdrs
 title: openttdrs
-version: "0.1.0-alpha.6"
+version: "0.2.0"
 summary: Isometric transport simulation inspired by OpenTTD
 description: |
   openttdrs is an isometric transport simulation written in Rust and built with
-  the Bevy game engine. This alpha lets you build and operate routes, move
+  the Bevy game engine. This version lets you build and operate routes, move
   vehicles, deliver cargo, earn income, and save or load games. It includes the
   graphical client, an experimental dedicated server, and the free assets needed
   to run it.
 
-  This is a testing alpha: it does not claim feature parity or full compatibility
-  with OpenTTD, NewGRF, .sav savegames, or multiplayer.
+  This testing build has partial support for NewGRF, OpenTTD .sav files,
+  and multiplayer. Some features still differ from OpenTTD.
 website:
   - https://github.com/cavazquez/openttdrs
 source-code:
@@ -110,3 +110,6 @@ parts:
       # allí incluye también los PNG derivados no versionados.
       cp -a "$CRAFT_PART_SRC/assets" "$CRAFT_PART_INSTALL/assets"
       cp -a "$CRAFT_PART_SRC/static" "$CRAFT_PART_INSTALL/static"
+      for file in LICENSE THIRD_PARTY_ASSETS.md RELEASE_NOTES.md; do
+        install -Dm644 "$CRAFT_PART_SRC/$file" "$CRAFT_PART_INSTALL/$file"
+      done

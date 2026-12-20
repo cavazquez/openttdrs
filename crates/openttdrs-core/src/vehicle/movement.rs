@@ -587,10 +587,16 @@ impl super::model::Vehicle {
                 self.rail_pixel = self.rail_pixel.saturating_add(1);
                 if self.rail_pixel >= crate::train_movement::rail_pixels_per_tile(self.direction) {
                     self.rail_pixel = 0;
-                    if let Some(next) = next {
-                        self.path.push_back(next);
+                    if !self.advance_span_tile(map, next) {
+                        if let Some(next) = next {
+                            self.path.push_back(next);
+                        }
+                        self.advance_one_tile_with_catalog_and_accel(
+                            map,
+                            train_accel,
+                            engine_catalog,
+                        );
                     }
-                    self.advance_one_tile_with_catalog_and_accel(map, train_accel, engine_catalog);
                 }
                 if self.train_enter_station_if_reached(map, engine_catalog)
                     || self.cur_speed == 0
@@ -694,7 +700,9 @@ impl super::model::Vehicle {
             self.rail_pixel = self.rail_pixel.saturating_add(1);
             if self.rail_pixel >= crate::train_movement::rail_pixels_per_tile(self.direction) {
                 self.rail_pixel = 0;
-                self.advance_one_tile_with_catalog_and_accel(map, train_accel, engine_catalog);
+                if !self.advance_span_tile(map, self.movement_target()) {
+                    self.advance_one_tile_with_catalog_and_accel(map, train_accel, engine_catalog);
+                }
             }
             if self.train_enter_station_if_reached(map, engine_catalog)
                 || self.cur_speed == 0
@@ -1589,18 +1597,28 @@ impl super::model::Vehicle {
         self.progress = 0;
     }
 
-    /// Equivalente acotado de `TrainApproachingLineEnd` +
-    /// `ReverseTrainDirection` cuando `TrainController` no tiene una ruta
-    /// cacheada para la siguiente tesela.
+    /// Consume un tramo de tablero sin retirar todavía la rampa del path.
+    fn advance_span_tile(&mut self, map: Option<&Map>, next: Option<TileCoord>) -> bool {
+        if let (Some(map), Some(next)) = (map, next)
+            && let Some((length, heading)) =
+                crate::train_movement::rail_span_step(map, self.pos, next)
+            && self.train_span_offset < length - 1
+        {
+            self.train_span_offset += 1;
+            self.direction = heading;
+            return true;
+        }
+        self.train_span_offset = 0;
+        false
+    }
+
     fn train_track_bit_for_line_end(&self, map: &Map) -> Option<u8> {
         let bits = crate::map::rail_traversal_bits(map, self.pos);
         if bits == 0 {
             return None;
         }
 
-        // `train_track` se importa como índice de Track, mientras que el mapa
-        // y los helpers de movimiento usan TrackBits. Las reservas actuales
-        // tienen prioridad porque ya representan la pista elegida al entrar.
+        // Las reservas actuales tienen prioridad sobre la máscara del SAV.
         let reserved = self
             .reserved_steps
             .iter()
@@ -1634,6 +1652,12 @@ impl super::model::Vehicle {
     pub(crate) fn train_next_tile_without_path(&self, map: &Map) -> Option<TileCoord> {
         if self.kind != super::model::VehicleKind::Train || !self.is_consist_head() {
             return None;
+        }
+        if let Some(tile) = map.get(self.pos)
+            && self.direction == (tile.m5 & 3) * 2 + 1
+            && let Some(end) = crate::train_movement::rail_span_end(map, self.pos)
+        {
+            return Some(end);
         }
         let track = self.train_track_bit_for_line_end(map)?;
         // En una curva la dirección del último paso puede seguir siendo
@@ -2030,8 +2054,8 @@ impl super::model::Vehicle {
 }
 
 fn imported_train_track_bit(train_track: u8, bits: u8) -> Option<u8> {
-    let track = (train_track < 6).then(|| 1_u8 << train_track)?;
-    (bits & track != 0).then_some(track)
+    crate::train_movement::rail_track_index(train_track)?;
+    (bits & train_track != 0).then_some(train_track)
 }
 
 #[cfg(test)]
@@ -2083,10 +2107,15 @@ mod tests {
     }
 
     #[test]
-    fn imported_train_track_bit_ignores_invalid_track_indexes() {
+    fn imported_train_track_bit_accepts_only_one_matching_track_bit() {
         assert_eq!(imported_train_track_bit(u8::MAX, u8::MAX), None);
         assert_eq!(imported_train_track_bit(6, u8::MAX), None);
-        assert_eq!(imported_train_track_bit(5, 1 << 5), Some(1 << 5));
+        assert_eq!(imported_train_track_bit(5, 0x3f), None);
+        for bit in [1, 2, 4, 8, 16, 32] {
+            assert_eq!(imported_train_track_bit(bit, 0x3f), Some(bit));
+            assert_eq!(imported_train_track_bit(bit, !bit), None);
+        }
+        assert_eq!(imported_train_track_bit(64, 0xff), None);
         assert_eq!(imported_train_track_bit(5, 1 << 4), None);
     }
 

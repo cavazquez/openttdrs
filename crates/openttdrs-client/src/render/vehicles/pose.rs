@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use openttdrs_core::prelude::*;
 use openttdrs_core::{
-    ConstructionSettings, EngineDef, extrapolate_vehicle_pose, slope_dz_at_subtile,
-    vehicle_sprite_direction_at_with_map, vehicle_subtile_at_with_map,
+    EngineDef, extrapolate_vehicle_pose, slope_dz_at_subtile, vehicle_sprite_direction_at_with_map,
+    vehicle_subtile_at_with_map,
 };
 
 /// Pose de render con el lado de circulación de la partida.
@@ -10,9 +10,14 @@ use openttdrs_core::{
 pub(crate) fn vehicle_pose_for_construction(
     v: &Vehicle,
     tick_alpha: f32,
-    construction: ConstructionSettings,
+    state: &GameState,
 ) -> openttdrs_core::VehiclePose {
-    extrapolate_vehicle_pose(v, tick_alpha).with_drive_on_right(construction.road_drive_on_right())
+    openttdrs_core::road_movement::extrapolate_vehicle_pose_with_map(
+        v,
+        tick_alpha,
+        Some(&state.map),
+    )
+    .with_drive_on_right(state.construction.road_drive_on_right())
 }
 
 use crate::iso::{overlay_pos, road_vehicle_tile_anchor, tile_min_z, tile_slope_and_min_z};
@@ -36,28 +41,36 @@ pub(crate) fn vehicle_draw_anchor_from_pose(
     map: &Map,
     pose: openttdrs_core::VehiclePose,
 ) -> (Vec2, u8, i32, i32) {
-    let (tileh, _) = tile_slope_and_min_z(map, pose.pos.x as u32, pose.pos.y as u32);
-    let base_z = tile_min_z(map, pose.pos);
-    // El grafo ferroviario representa el vano de un puente como un salto entre
-    // rampas (igual que OpenTTD a nivel de topología). Para dibujo no debemos
-    // teletransportar el tren: mientras consume los 16 píxeles de vía, el
-    // ancla recorre de forma continua las dos rampas. El estado lógico sigue
-    // ocupando la rampa de entrada, por lo que PBS y colisiones permanecen
-    // autoritativos durante todo el cruce.
-    if v.kind == VehicleKind::Train
-        && map.get_kind(pose.pos) == Some(TileKind::RailBridge)
-        && let Some(other_ramp) = openttdrs_core::rail_bridge_other_end(map, pose.pos)
-        && v.movement_target() == Some(other_ramp)
-    {
-        let t = (pose.progress_f / 255.0).clamp(0.0, 1.0);
-        let start = road_vehicle_tile_anchor(pose.pos.x, pose.pos.y, 8.0, 8.0, 0.0);
-        let end = road_vehicle_tile_anchor(other_ramp.x, other_ramp.y, 8.0, 8.0, 0.0);
-        return (start.lerp(end, t), base_z, pose.pos.x, pose.pos.y);
-    }
     let (sub_x, sub_y) = vehicle_subtile_at_with_map(v, pose, Some(map));
-    let sub_z = slope_dz_at_subtile(sub_x, sub_y, tileh);
-    let anchor = road_vehicle_tile_anchor(pose.pos.x, pose.pos.y, sub_x, sub_y, sub_z);
-    (anchor, base_z, pose.pos.x, pose.pos.y)
+    let tile = physical_tile(v, pose);
+    let (base_z, sub_z) = vehicle_surface(map, pose, sub_x, sub_y);
+    let anchor = road_vehicle_tile_anchor(tile.x, tile.y, sub_x, sub_y, sub_z);
+    (anchor, base_z, tile.x, tile.y)
+}
+
+fn physical_tile(v: &Vehicle, pose: openttdrs_core::VehiclePose) -> TileCoord {
+    pose.physical_tile(pose.train_route.map_or(v.direction, |r| r.0))
+}
+
+/// `GetSlopePixelZ_TunnelBridge`. Un tablero puede pasar por encima de
+/// otra vía. La altura y la inclinación las determina la rampa del tren.
+fn vehicle_surface(map: &Map, pose: openttdrs_core::VehiclePose, x: f32, y: f32) -> (u8, f32) {
+    use openttdrs_core::map::{SLOPE_NE, SLOPE_NW, SLOPE_SE, SLOPE_SW, bridge_surface_slope_and_z};
+    let (tileh, _) = tile_slope_and_min_z(map, pose.pos.x as u32, pose.pos.y as u32);
+    let base = tile_min_z(map, pose.pos);
+    if let Some(tile) = map
+        .get(pose.pos)
+        .filter(|tile| tile.kind == TileKind::RailBridge)
+    {
+        let (slope, foundation) = bridge_surface_slope_and_z(tileh, tile.m5 & 1 == 0);
+        let ramp_z = base.saturating_add(foundation);
+        if pose.train_span_offset > 0 || slope != 0 {
+            return (ramp_z.saturating_add(1), 0.0);
+        }
+        let incline = [SLOPE_NE, SLOPE_SE, SLOPE_SW, SLOPE_NW][usize::from(tile.m5 & 3)];
+        return (ramp_z, slope_dz_at_subtile(x, y, incline));
+    }
+    (base, slope_dz_at_subtile(x, y, tileh))
 }
 
 /// Posición para centrar cámaras usando los offsets del catálogo NewGRF.
@@ -175,22 +188,32 @@ pub(crate) fn vehicle_parent_bounds(
     pose: openttdrs_core::VehiclePose,
 ) -> ParentSpriteBounds {
     let (sub_x, sub_y) = vehicle_subtile_at_with_map(v, pose, Some(map));
-    let world_x = pose
-        .pos
+    let tile = physical_tile(v, pose);
+    let world_x = tile
         .x
         .saturating_mul(16)
         .saturating_add(sub_x.round() as i32);
-    let world_y = pose
-        .pos
+    let world_y = tile
         .y
         .saturating_mul(16)
         .saturating_add(sub_y.round() as i32);
-    let world_z = i32::from(tile_min_z(map, pose.pos))
+    let (base, ramp_dz) =
+        if v.kind == VehicleKind::Train && map.get_kind(pose.pos) == Some(TileKind::RailBridge) {
+            vehicle_surface(map, pose, sub_x, sub_y)
+        } else {
+            (tile_min_z(map, pose.pos), 0.0)
+        };
+    let world_z = i32::from(base)
         .saturating_mul(i32::from(openttdrs_core::TILE_PIXEL_HEIGHT))
+        .saturating_add(ramp_dz as i32)
         .saturating_add(
             i32::from(v.altitude).saturating_mul(i32::from(openttdrs_core::TILE_PIXEL_HEIGHT)),
         );
 
+    let mut origin_dir = v.direction;
+    if v.kind == VehicleKind::Train {
+        origin_dir = openttdrs_core::vehicle_render_direction_at_with_map(v, pose, Some(map));
+    }
     let (mut origin_x, mut origin_y, extent_x, extent_y, extent_z) = match v.kind {
         VehicleKind::Ship => match v.ship_rotation & 7 {
             openttdrs_core::DIR_NE | openttdrs_core::DIR_SW => (-16, -3, 32, 6, 6),
@@ -210,9 +233,9 @@ pub(crate) fn vehicle_parent_bounds(
                 (-1, -1, 2, 2, 5)
             }
         }
-        VehicleKind::Train if v.direction % 2 == 1 => {
+        VehicleKind::Train if origin_dir % 2 == 1 => {
             let length = i32::from(v.unit_length.max(1));
-            match v.direction {
+            match origin_dir {
                 openttdrs_core::DIR_NE => (-(length + 1) / 2, -1, length, 3, 6),
                 openttdrs_core::DIR_NW => (-1, -(length + 1) / 2, 3, length, 6),
                 openttdrs_core::DIR_SW => (-length / 2, -1, length, 3, 6),
@@ -249,9 +272,10 @@ pub(crate) fn vehicle_parent_bounds(
 /// bits restantes conservan un desempate reproducible entre unidades.
 #[must_use]
 pub(crate) fn vehicle_insertion_key(v: &Vehicle, pose: openttdrs_core::VehiclePose) -> u64 {
+    let tile = physical_tile(v, pose);
     viewport_insertion_key(
-        u32::try_from(pose.pos.x).unwrap_or(0),
-        u32::try_from(pose.pos.y).unwrap_or(0),
+        u32::try_from(tile.x).unwrap_or(0),
+        u32::try_from(tile.y).unwrap_or(0),
         0x80 | (u8::try_from(v.id & 0x7F).unwrap_or(0)),
     )
 }
@@ -259,14 +283,14 @@ pub(crate) fn vehicle_insertion_key(v: &Vehicle, pose: openttdrs_core::VehiclePo
 /// Profundidad fuente del parent de vehículo antes de aplicar el sorter.
 #[must_use]
 pub(crate) fn vehicle_source_depth(
-    _v: &Vehicle,
+    v: &Vehicle,
     map: &Map,
     pose: openttdrs_core::VehiclePose,
     sprite_pos: Vec3,
 ) -> f32 {
     viewport_source_depth(
         sprite_pos.z,
-        u32::try_from(pose.pos.x).unwrap_or(0),
+        u32::try_from(physical_tile(v, pose).x).unwrap_or(0),
         map.dimensions().0,
     )
 }
@@ -354,7 +378,7 @@ mod physical_position_tests {
         for scale in [1.0, 2.0, 4.0, 8.0] {
             for step in 0..=1024_u16 {
                 let alpha = f32::from(step) / 1024.0;
-                let pose = vehicle_pose_for_construction(&ship, alpha, state.construction);
+                let pose = vehicle_pose_for_construction(&ship, alpha, &state);
                 let (anchor, _, _, _) = vehicle_draw_anchor_from_pose(&ship, &state.map, pose);
                 assert!(
                     (anchor / scale - physical_anchor / scale).length() <= 0.001,
@@ -385,7 +409,7 @@ mod physical_position_tests {
             plane.airport_fta_active = fta;
             for scale in [1.0, 2.0, 4.0, 8.0] {
                 for alpha in [0.0, 0.5, 0.8382349, 0.83823586, 1.0] {
-                    let pose = vehicle_pose_for_construction(&plane, alpha, state.construction);
+                    let pose = vehicle_pose_for_construction(&plane, alpha, &state);
                     let (anchor, _, _, _) = vehicle_draw_anchor_from_pose(&plane, &state.map, pose);
                     assert!(
                         (anchor / scale - physical_anchor / scale).length() <= 0.001,

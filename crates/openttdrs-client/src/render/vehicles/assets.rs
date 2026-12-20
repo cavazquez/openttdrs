@@ -1036,12 +1036,11 @@ impl TruckHandles {
     fn for_vehicle_with_engine(
         &self,
         v: &Vehicle,
-        pose: openttdrs_core::VehiclePose,
+        dir: usize,
         engine: &EngineDef,
         company: Option<&CompanyColoredSprites>,
         owner_colour: Option<crate::sprites::CompanyColour>,
     ) -> Handle<Image> {
-        let dir = openttdrs_core::vehicle_sprite_direction_at(v, pose).min(7) as usize;
         let layer = &vehicle_layers_for_engine(v, engine)[dir];
         if let Some(c) = company {
             let handle = match owner_colour {
@@ -1095,9 +1094,13 @@ impl TruckHandles {
         company: Option<&CompanyColoredSprites>,
         owner_colour: Option<crate::sprites::CompanyColour>,
         catalog: &[EngineDef],
+        map: &Map,
     ) -> Handle<Image> {
         let engine = openttdrs_core::engine_for_vehicle_catalog(catalog, v);
-        self.for_vehicle_with_engine(v, pose, engine, company, owner_colour)
+        // La textura y sus offsets usan el mismo tramo que el ancla. La
+        // dirección lógica del vagón sólo describe la entrada a la tesela.
+        let dir = openttdrs_core::vehicle_sprite_direction_at_with_map(v, pose, Some(map));
+        self.for_vehicle_with_engine(v, usize::from(dir.min(7)), engine, company, owner_colour)
     }
 
     /// Capas NewGRF con offsets individuales para el parent y sus children.
@@ -1138,10 +1141,20 @@ impl TruckHandles {
         images: &mut Assets<Image>,
         image_type: u8,
     ) -> Vec<NewGrfVehicleLayer> {
-        let dir = openttdrs_core::vehicle_sprite_direction_at(v, pose).min(7) as usize;
+        // Las tiras laterales de lista, depósito y compra conservan la vista
+        // de perfil aunque la unidad real esté doblando en el mapa.
+        let map = (image_type == VEHICLE_IMAGE_TYPE_ON_MAP).then_some(&sim.state.map);
+        let dir =
+            usize::from(openttdrs_core::vehicle_sprite_direction_at_with_map(v, pose, map).min(7));
         if let Some(eid) = v.engine_id
             && let Some(eng) = super::engine_in_sim(sim, eid)
         {
+            if eng.newgrf_runtime.is_none()
+                && eng.newgrf_view(dir).is_none()
+                && !(eng.kind == VehicleKind::Ship && eng.ship_image_index >= 0xFD)
+            {
+                return Vec::new();
+            }
             let (livery_primary, livery_secondary) = super::vehicle_livery_colours(sim, v);
             let colour = owner_colour.unwrap_or(livery_primary);
             if eng.newgrf_runtime.is_some() {
@@ -1289,6 +1302,67 @@ mod tests {
     }
 
     #[test]
+    fn wagon_texture_follows_the_projected_piece_in_both_directions() {
+        use openttdrs_core::{DIR_E, DIR_N, DIR_NE, DIR_NW, DIR_S, DIR_SE, DIR_SW, DIR_W};
+        let handles = distinct_test_handles();
+        let engine = openttdrs_core::engine_by_id(openttdrs_core::ENGINE_WAGON_GOODS).unwrap();
+        let logical = TileCoord::new(1, 1);
+        let rendered = TileCoord::new(2, 1);
+        let mut map = Map::new_flat(4, 4, 0);
+        let mut wagon = Vehicle::new(2, VehicleKind::Train, logical, rendered);
+        wagon.prev_unit = Some(1);
+        wagon.engine_id = Some(engine.id);
+        let group = train_group_for_engine(engine, &wagon);
+
+        // OpenTTD _vehicle_subcoord. Include switches with an alternative
+        // straight track and the two parallel pairs from Kale.
+        for (bits, entry, exit, expected) in [
+            (0x03, DIR_NE, DIR_NE, DIR_NE),
+            (0x03, DIR_SW, DIR_SW, DIR_SW),
+            (0x03, DIR_SE, DIR_SE, DIR_SE),
+            (0x03, DIR_NW, DIR_NW, DIR_NW),
+            (0x0c, DIR_SE, DIR_NE, DIR_E),
+            (0x0c, DIR_SW, DIR_NW, DIR_W),
+            (0x29, DIR_NE, DIR_SE, DIR_E),
+            (0x0c, DIR_NW, DIR_SW, DIR_W),
+            (0x30, DIR_NE, DIR_NW, DIR_N),
+            (0x15, DIR_SE, DIR_SW, DIR_S),
+            (0x29, DIR_SW, DIR_SE, DIR_S),
+            (0x30, DIR_NW, DIR_NE, DIR_N),
+        ] {
+            let mut tile = map.get(rendered).unwrap();
+            tile.kind = TileKind::Rail;
+            tile.m5 = bits;
+            map.set_tile(rendered, tile).unwrap();
+            wagon.direction = entry;
+            let mut pose = openttdrs_core::VehiclePose::from_vehicle(&wagon);
+            pose.pos = rendered;
+            pose.train_route = Some((entry, exit));
+            for mirrored in [false, true] {
+                wagon.newgrf_mirrored = mirrored;
+                let dir = if mirrored {
+                    (expected + 4) % 8
+                } else {
+                    expected
+                };
+                let selected = handles.for_vehicle_with_catalog(
+                    &wagon,
+                    pose,
+                    None,
+                    None,
+                    std::slice::from_ref(engine),
+                    &map,
+                );
+                assert_eq!(
+                    selected,
+                    handles.train_groups[group][usize::from(dir)],
+                    "bits={bits:#x}, {entry} -> {exit}, mirrored={mirrored}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn catalog_fallback_uses_custom_train_image_group() {
         let mut engine = openttdrs_core::engine_by_id(openttdrs_core::ENGINE_TRAIN_KIRBY)
             .expect("vanilla train")
@@ -1313,6 +1387,7 @@ mod tests {
             None,
             None,
             std::slice::from_ref(&engine),
+            &Map::new_flat(4, 4, 0),
         );
 
         assert_eq!(
@@ -1354,6 +1429,7 @@ mod tests {
             None,
             None,
             std::slice::from_ref(&engine),
+            &Map::new_flat(4, 4, 0),
         );
 
         assert_eq!(
@@ -1389,6 +1465,7 @@ mod tests {
             None,
             None,
             std::slice::from_ref(&engine),
+            &Map::new_flat(4, 4, 0),
         );
 
         assert_eq!(selected, handles.ship_coal[openttdrs_core::DIR_E as usize]);

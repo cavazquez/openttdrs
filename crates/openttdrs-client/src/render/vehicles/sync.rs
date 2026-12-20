@@ -37,8 +37,10 @@ impl VehicleIndex {
     /// Refresh after a load/tick/command so sprite callbacks see topology
     /// changes made late in the tick, including retired or replaced units.
     pub(crate) fn rebuild_state(&mut self, state: &mut GameState) {
-        state.runtime.fleet_index.rebuild(&state.vehicles);
-        self.core.clone_from(&state.runtime.fleet_index);
+        // La pose y la carga cambian sin modificar los enlaces del tren.
+        // Las dos vistas se validan por contenido también al reemplazar el SAV.
+        state.runtime.fleet_index.ensure_current(&state.vehicles);
+        self.core.ensure_current(&state.vehicles);
     }
 }
 
@@ -305,7 +307,7 @@ pub(crate) fn update_vehicles(
             &mut images,
         );
     }
-    super::ensure_vehicle_livery_palettes(&sim, &mut company, &mut images);
+
     // Vive sólo durante este update: cada entity parent materializa una vez
     // su secuencia Action2 y sus children consumen exactamente ese resultado.
     // La clave es la entity, no el id de cabeza, para no cruzar trailers ni
@@ -325,7 +327,7 @@ pub(crate) fn update_vehicles(
         let Some(v) = sim.state.vehicles.get(i) else {
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, sim.state.construction);
+        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -337,11 +339,13 @@ pub(crate) fn update_vehicles(
             pose,
             Some(&sim.state.engine_catalog),
         );
+        let colour = vehicle_owner_colour(&sim, v);
+        company.ensure_palette(colour, &mut images);
         let layers = trucks.for_vehicle_with_newgrf_layers(
             v,
             pose,
             Some(&company),
-            Some(vehicle_owner_colour(&sim, v)),
+            Some(colour),
             &sim,
             &mut cache,
             &mut images,
@@ -380,8 +384,9 @@ pub(crate) fn update_vehicles(
                     v,
                     pose,
                     Some(&company),
-                    Some(vehicle_owner_colour(&sim, v)),
+                    Some(colour),
                     &sim.state.engine_catalog,
+                    &sim.state.map,
                 )
             });
         if let Some(layer) = layers.first() {
@@ -425,19 +430,17 @@ pub(crate) fn update_vehicles(
         };
         let trailer_pose = if head.kind == VehicleKind::Train {
             let poses = train_poses_by_head.entry(head.id).or_insert_with(|| {
-                let slots: Vec<_> = ids
-                    .iter()
-                    .filter_map(|&id| vehicle_index.core.slot(id))
-                    .collect();
-                let head_pose = vehicle_pose_for_construction(
-                    head,
-                    sim_clock.tick_alpha,
-                    sim.state.construction,
-                );
-                openttdrs_core::train_consist::consist_render_poses_indexed(
+                let slots = vehicle_index
+                    .core
+                    .multi_unit_slots(head.id)
+                    .unwrap_or_default();
+                let head_pose =
+                    vehicle_pose_for_construction(head, sim_clock.tick_alpha, &sim.state);
+                openttdrs_core::train_consist::consist_render_poses_with_map(
                     &sim.state.vehicles,
-                    &slots,
+                    slots,
                     head_pose,
+                    Some(&sim.state.map),
                 )
             });
             poses
@@ -459,11 +462,13 @@ pub(crate) fn update_vehicles(
             trailer_pose,
             Some(&sim.state.engine_catalog),
         );
+        let colour = vehicle_owner_colour(&sim, unit);
+        company.ensure_palette(colour, &mut images);
         let layers = trucks.for_vehicle_with_newgrf_layers(
             unit,
             trailer_pose,
             Some(&company),
-            Some(vehicle_owner_colour(&sim, unit)),
+            Some(colour),
             &sim,
             &mut cache,
             &mut images,
@@ -500,8 +505,9 @@ pub(crate) fn update_vehicles(
                     unit,
                     trailer_pose,
                     Some(&company),
-                    Some(vehicle_owner_colour(&sim, unit)),
+                    Some(colour),
                     &sim.state.engine_catalog,
+                    &sim.state.map,
                 )
             });
         set_sprite_image_if_changed(&mut sprite, image);
@@ -620,7 +626,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, sim.state.construction);
+        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -659,7 +665,14 @@ pub(crate) fn update_vehicles(
                 .get(&v.id)
                 .map(|layer| layer.handle.clone())
                 .unwrap_or_else(|| {
-                    trucks.for_vehicle_with_catalog(v, pose, None, None, &sim.state.engine_catalog)
+                    trucks.for_vehicle_with_catalog(
+                        v,
+                        pose,
+                        None,
+                        None,
+                        &sim.state.engine_catalog,
+                        &sim.state.map,
+                    )
                 }),
         );
     }
@@ -673,7 +686,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, sim.state.construction);
+        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -750,7 +763,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, sim.state.construction);
+        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -789,7 +802,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         }
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, sim.state.construction);
+        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;

@@ -421,6 +421,9 @@ pub fn vehicle_hidden_in_tunnel(
     if tile.kind != TileKind::RailTunnel {
         return false;
     }
+    if vehicle.train_span_offset > 0 && vehicle.pos == pos {
+        return true;
+    }
     let Some((tileh, _)) = crate::map::tile_slope_and_z(map, pos) else {
         return true;
     };

@@ -14,6 +14,8 @@ use super::topology::consist_unit_ids;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrainUnitPose {
     pub tile: TileCoord,
+    /// Teselas del tablero recorridas sin abandonar la rampa lógica.
+    pub span_offset: u16,
     pub rail_pixel: u8,
     pub direction: VehicleDirection,
     pub curve_prev_direction: VehicleDirection,
@@ -49,6 +51,7 @@ pub fn consist_unit_poses(vehicles: &[Vehicle], head_id: u32) -> Vec<TrainUnitPo
                 let unit = &vehicles[slot];
                 TrainUnitPose {
                     tile: unit.pos,
+                    span_offset: unit.train_span_offset,
                     rail_pixel: unit.rail_pixel,
                     direction: unit.direction,
                     curve_prev_direction: unit.curve_prev_direction,
@@ -65,6 +68,14 @@ pub(crate) fn consist_unit_poses_indexed(
     vehicles: &[Vehicle],
     slots: &[usize],
 ) -> Vec<TrainUnitPose> {
+    unit_poses_with_map(vehicles, slots, None)
+}
+
+pub(super) fn unit_poses_with_map(
+    vehicles: &[Vehicle],
+    slots: &[usize],
+    map: Option<&crate::Map>,
+) -> Vec<TrainUnitPose> {
     let Some(&head_slot) = slots.first() else {
         return Vec::new();
     };
@@ -74,6 +85,7 @@ pub(crate) fn consist_unit_poses_indexed(
     let mut poses = Vec::with_capacity(slots.len());
     let route = ProjectionRoute {
         head,
+        map,
         pos: head.pos,
         path_index: 0,
     };
@@ -81,6 +93,7 @@ pub(crate) fn consist_unit_poses_indexed(
     let mut prev_pose = ProjectionPosition {
         pose: TrainUnitPose {
             tile: head.pos,
+            span_offset: head.train_span_offset,
             rail_pixel: head.rail_pixel.min(15),
             direction: head_enter,
             curve_prev_direction: head_exit,
@@ -108,11 +121,22 @@ pub(crate) fn consist_unit_poses_indexed(
 /// entry/exit metadata, even when they cross a tile between simulation ticks.
 /// Depot stacks and unavailable route history keep their physical unit poses.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn consist_render_poses_indexed(
     vehicles: &[Vehicle],
     slots: &[usize],
     head_pose: VehiclePose,
+) -> Vec<VehiclePose> {
+    consist_render_poses_with_map(vehicles, slots, head_pose, None)
+}
+
+/// Conserva el largo físico de los puentes mientras PBS usa una sola arista.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn consist_render_poses_with_map(
+    vehicles: &[Vehicle],
+    slots: &[usize],
+    head_pose: VehiclePose,
+    map: Option<&crate::Map>,
 ) -> Vec<VehiclePose> {
     let Some(head) = slots.first().and_then(|&slot| vehicles.get(slot)) else {
         return Vec::new();
@@ -130,13 +154,15 @@ pub fn consist_render_poses_indexed(
     poses[0] = head_pose;
     if head.kind != crate::vehicle::VehicleKind::Train
         || head.cur_speed == 0
-        || head.rail_tile_history.is_empty()
+        || (!head.depot_leave_cleared && head.train_track == 1 << 7)
+        || (head.rail_tile_history.is_empty() && head_pose.train_span_offset == 0)
         || head_pose.progress_f >= 255.0
     {
         return poses;
     }
     let route = ProjectionRoute {
         head,
+        map,
         pos: head_pose.pos,
         path_index: head_pose.path_index,
     };
@@ -154,6 +180,7 @@ pub fn consist_render_poses_indexed(
     let mut previous = ProjectionPosition {
         pose: TrainUnitPose {
             tile: head_pose.pos,
+            span_offset: head_pose.train_span_offset,
             rail_pixel: whole as u8,
             direction: enter,
             curve_prev_direction: exit,
@@ -168,8 +195,13 @@ pub fn consist_render_poses_indexed(
             &previous,
             calc_next_vehicle_offset(previous_length, next_length, false),
         );
+        // El controlador retiene estas unidades en el depósito hasta su salida.
+        if !vehicles[slot].depot_leave_cleared && vehicles[slot].train_track == 1 << 7 {
+            break;
+        }
         let pose = &mut poses[index];
         pose.pos = previous.pose.tile;
+        pose.train_span_offset = previous.pose.span_offset;
         pose.progress_f = (f32::from(previous.pose.rail_pixel) + fraction) * (255.0 / 16.0);
         pose.sync_discrete_fields();
         pose.train_route = Some((previous.pose.direction, previous.pose.curve_prev_direction));
@@ -182,6 +214,7 @@ pub fn consist_render_poses_indexed(
 /// the traversed path to history without copying the vehicle or its orders.
 struct ProjectionRoute<'a> {
     head: &'a Vehicle,
+    map: Option<&'a crate::Map>,
     pos: TileCoord,
     path_index: usize,
 }
@@ -224,24 +257,21 @@ fn project_behind_unit(
     back_pixels: u16,
 ) -> ProjectionPosition {
     let head = route.head;
-    let start_pixel = u16::from(from.pose.rail_pixel.min(15));
+    let start_pixel =
+        u32::from(from.pose.rail_pixel.min(15)) + u32::from(from.pose.span_offset) * 16;
+    let back_pixels = u32::from(back_pixels);
     if back_pixels == 0 {
         return *from;
     }
     if back_pixels <= start_pixel {
         // La ruta ya está resuelta, incluso para los tramos extrapolados.
-        let (enter, exit) = (from.pose.direction, from.pose.curve_prev_direction);
-        return ProjectionPosition {
-            pose: TrainUnitPose {
-                tile: from.pose.tile,
-                rail_pixel: u8::try_from(start_pixel - back_pixels).unwrap_or(0),
-                direction: enter,
-                curve_prev_direction: exit,
-            },
-            history_index: from.history_index,
-        };
+        let mut result = *from;
+        let pixel = start_pixel - back_pixels;
+        result.pose.span_offset = u16::try_from(pixel / 16).unwrap_or_default();
+        result.pose.rail_pixel = u8::try_from(pixel % 16).unwrap_or_default();
+        return result;
     }
-    let mut into = back_pixels - start_pixel;
+    let mut into = u16::try_from(back_pixels - start_pixel).unwrap_or_default();
     let mut history = from.history_index.map_or_else(
         || {
             if from.pose.tile == route.pos {
@@ -272,6 +302,7 @@ fn project_behind_unit(
             return ProjectionPosition {
                 pose: TrainUnitPose {
                     tile,
+                    span_offset: 0,
                     rail_pixel: u8::try_from(15 - (into - 1) % 16).unwrap_or(15),
                     direction: enter,
                     curve_prev_direction: exit,
@@ -279,6 +310,31 @@ fn project_behind_unit(
                 history_index: Some(history + extra),
             };
         };
+        let newer = history
+            .checked_sub(1)
+            .and_then(|i| route.history_tile(i))
+            .unwrap_or(route.pos);
+        if let Some((length, heading)) = route
+            .map
+            .and_then(|map| crate::train_movement::rail_span_step(map, tile, newer))
+        {
+            let span = u32::from(length) * 16;
+            if let Some(pixel) = span.checked_sub(u32::from(into)) {
+                return ProjectionPosition {
+                    pose: TrainUnitPose {
+                        tile,
+                        span_offset: u16::try_from(pixel / 16).unwrap_or_default(),
+                        rail_pixel: u8::try_from(pixel % 16).unwrap_or_default(),
+                        direction: heading,
+                        curve_prev_direction: heading,
+                    },
+                    history_index: Some(history),
+                };
+            }
+            into -= u16::try_from(span).unwrap_or_default();
+            history += 1;
+            continue;
+        }
         let (enter, exit) = route_directions_at_history(route, history);
         let entry_side = crate::map::opposite_diag_dir(crate::train_movement::diag_dir_side(enter));
         let exit_side = crate::train_movement::diag_dir_side(exit);
@@ -293,6 +349,7 @@ fn project_behind_unit(
             return ProjectionPosition {
                 pose: TrainUnitPose {
                     tile,
+                    span_offset: 0,
                     rail_pixel: span - u8::try_from(into).unwrap_or(span),
                     direction: enter,
                     curve_prev_direction: exit,
@@ -492,6 +549,62 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used)]
+    fn projected_bridge_counts_each_tile_above_perpendicular_rail() {
+        let mut state = crate::GameState::new(64, 64);
+        let west = TileCoord::new(8, 8);
+        let east = TileCoord::new(12, 8);
+        for x in 9..12 {
+            state
+                .map
+                .set_kind(TileCoord::new(x, 8), crate::TileKind::Water)
+                .unwrap();
+        }
+        crate::apply_command(
+            &mut state,
+            &crate::Command::PlaceRailBridge(west, east, crate::BridgeType::Wooden),
+        )
+        .unwrap();
+        let below = TileCoord::new(10, 8);
+        state.map.set_kind(below, crate::TileKind::Rail).unwrap();
+        state.map.set_mapt_m5(below, 0x10, 2).unwrap();
+        for (start, end, dir, step) in [(west, east, DIR_SW, 1), (east, west, DIR_NE, -1)] {
+            let mut vehicles: Vec<_> = (0..10).map(|i| unit(i + 1, start)).collect();
+            let head = &mut vehicles[0];
+            head.pos = end;
+            head.cur_speed = 80;
+            head.direction = dir;
+            head.rail_pixel = 4;
+            head.rail_tile_history.push_back(start);
+            head.rail_tile_history
+                .push_back(TileCoord::new(start.x - step, 8));
+            let slots: Vec<_> = (0..vehicles.len()).collect();
+            let poses = consist_render_poses_with_map(
+                &vehicles,
+                &slots,
+                VehiclePose::from_vehicle(&vehicles[0]),
+                Some(&state.map),
+            );
+            for (index, pose) in poses.iter().enumerate().skip(1) {
+                let i = i32::try_from(index).unwrap();
+                let expected = TileCoord::new(end.x - step * ((i + 1) / 2), 8);
+                assert_eq!(pose.physical_tile(dir), expected);
+                assert_eq!(
+                    crate::vehicle_sprite_direction_at_with_map(
+                        &vehicles[index],
+                        *pose,
+                        Some(&state.map)
+                    ),
+                    dir
+                );
+                if index <= 8 {
+                    assert_eq!(pose.pos, start);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn tunnel_portal_keeps_consist_route_direction() {
         let west = TileCoord::new(0, 1);
         let west_mouth = TileCoord::new(1, 1);
@@ -505,6 +618,7 @@ mod tests {
         assert_eq!(
             ProjectionRoute {
                 head: &head,
+                map: None,
                 pos: head.pos,
                 path_index: 0
             }
@@ -514,6 +628,7 @@ mod tests {
         assert_eq!(
             ProjectionRoute {
                 head: &head,
+                map: None,
                 pos: head.pos,
                 path_index: 0
             }

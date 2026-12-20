@@ -2337,6 +2337,30 @@ impl GameState {
                 vehicle.train_crash_anim_pos = v.train_crash_anim_pos;
                 vehicle.force_proceed = v.train_force_proceed != 0;
                 vehicle.train_track = v.train_track;
+                if v.train_track == 1 << 6
+                    && let Some(end) = crate::train_movement::rail_span_end(&state.map, vehicle.pos)
+                {
+                    // VEHS.tile sigue en la rampa, pero x_pos/y_pos ya avanzaron.
+                    let at = TileCoord::new(v.x_pos.div_euclid(16), v.y_pos.div_euclid(16));
+                    let (dx, dy) = crate::map::diag_dir_offset(v.direction >> 1);
+                    let offset = vehicle
+                        .pos
+                        .x
+                        .abs_diff(at.x)
+                        .saturating_add(vehicle.pos.y.abs_diff(at.y));
+                    if let Ok(offset) = u16::try_from(offset)
+                        && u32::from(offset)
+                            < vehicle
+                                .pos
+                                .x
+                                .abs_diff(end.x)
+                                .saturating_add(vehicle.pos.y.abs_diff(end.y))
+                        && vehicle.pos.x + dx * i32::from(offset) == at.x
+                        && vehicle.pos.y + dy * i32::from(offset) == at.y
+                    {
+                        vehicle.train_span_offset = offset;
+                    }
+                }
                 // La máscara reservada para Track::Depot indica que la
                 // unidad todavía no recibió autorización para salir.
                 if v.train_track == 1 << 7
@@ -2569,6 +2593,21 @@ impl GameState {
                 if pos != previous {
                     state.vehicles[head_slot].rail_tile_history.push_back(pos);
                     previous = pos;
+                }
+            }
+            // La cola no tiene otro vagón detrás que indique por dónde entró.
+            // Sin ese dato, la última pieza corta se prolongaría como recta.
+            let tail = &state.vehicles[slot];
+            if slot != head_slot
+                && tail.direction & 1 == 0
+                && crate::map::rail_traversal_bits(&state.map, tail.pos) & tail.train_track != 0
+                && let Some(enter) =
+                    crate::train_movement::entry_for_train_heading(tail.train_track, tail.direction)
+            {
+                let (dx, dy) = crate::map::diag_dir_offset(enter >> 1);
+                let older = TileCoord::new(tail.pos.x - dx, tail.pos.y - dy);
+                if state.map.get(older).is_some() {
+                    state.vehicles[head_slot].rail_tile_history.push_back(older);
                 }
             }
             crate::train_consist::consist_changed_with_map_and_catalog_and_cargo_with_freight_multiplier_and_wagon_speed_limits(

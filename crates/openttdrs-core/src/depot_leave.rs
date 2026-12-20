@@ -108,6 +108,7 @@ pub(crate) fn tick_train_stay_in_depot_indexed(
                 let unit = &mut vehicles[slot];
                 unit.pos = head_pos;
                 unit.rail_tile_history.clear();
+                unit.train_span_offset = 0;
                 unit.direction = train_depot_facing(mouth);
                 unit.curve_prev_direction = unit.direction;
                 unit.depot_leave_cleared = false;

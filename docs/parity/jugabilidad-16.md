@@ -97,7 +97,7 @@ Al reproducir las muestras con la respuesta retenida un período, la sonda
 detectó 36,96 y 36,88 ms de retraso mediano, incluido el intervalo de muestreo
 durante la pausa. También rechazó las 40 secuencias sin respuesta.
 F1 se procesa antes del paso de simulación. La combinación de ayuda queda
-separada de la pausa. Kale se evalúa por separado en #646.
+separada de la pausa. La [prueba de Kale](#pausa-con-toda-la-flota) corresponde a #646.
 
 Para repetir la prueba con NumPy y las bibliotecas de X11, XDamage y XTest
 instaladas, ejecutar en una pantalla virtual dedicada.
@@ -302,6 +302,29 @@ xvfb-run -a -s "-screen 0 640x480x24 -noreset -nolisten tcp" python3 scripts/com
    la versión al jugador. Registrar si tuvo que repetir un clic, corregir el
    arrastre o esperar a que apareciera el resultado. Reproducir cada diferencia
    con el gesto aislado de su tarea.
+
+## Pausa con toda la flota
+
+En Kale a 640 × 480 y 30 Hz, la [prueba de F1](../../scripts/compare_pause.py)
+midió la aparición del indicador de pausa. Cada ejecución comprobó también
+el último tick, dos segundos sin avances, desplazamiento de la cámara y
+reanudación. Los 20 intentos por motor dieron una transición por pulsación,
+sin pérdidas ni duplicados. El [registro de la sesión](traces/kale-pause-16.json.xz)
+incluye las entradas, las muestras y el control que suprime la respuesta.
+
+| Motor | Mediana | Percentil 95 | Máximo |
+| --- | ---: | ---: | ---: |
+| OpenTTD 16.0 | 19,36 ms | 31,41 ms | 32,25 ms |
+| openttdrs | 37,82 ms | 57,73 ms | 58,43 ms |
+
+La diferencia del percentil 95 fue de 26,32 ms, dentro del margen de
+33,33 ms de #646. Para repetirlo en una pantalla X11 aislada, usar el
+mismo binario de referencia instrumentado para el reloj.
+
+```sh
+python3 scripts/compare_pause.py --kale --repeat 20 \
+  --native "$NATIVE" --client "$CLIENT" --out kale-pause.json
+```
 
 ## Qué medir primero
 

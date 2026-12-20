@@ -197,7 +197,7 @@ fn industry_building_frame(
     let translation = if parent.is_some() || child.is_some() {
         Vec3::new(source_translation.x, source_translation.y, source_depth)
     } else {
-        source_translation
+        source_translation.with_z(crate::iso::ground_draw_z(anim.ctx.tx, anim.ctx.ty, layer))
     };
     Some(IndustryBuildingFrame {
         sprite_id,
@@ -532,6 +532,13 @@ mod tests {
             "sin fundación, el suelo plano conserva su draw local"
         );
 
+        assert_eq!(
+            industry_building_frame(&ground, entry)
+                .expect("suelo plano")
+                .translation
+                .z,
+            crate::iso::ground_draw_z(ground.ctx.tx, ground.ctx.ty, 0.45)
+        );
         let mut sloped_building = flat_anim(1, false);
         // `DrawFoundation` de una pendiente empinada deja la superficie dos
         // niveles arriba; el prisma M() debe partir de esa Z efectiva.

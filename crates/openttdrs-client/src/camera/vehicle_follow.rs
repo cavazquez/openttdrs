@@ -1,8 +1,6 @@
 //! Seguimiento interactivo y trazas opcionales para verificar recorridos.
 use super::*;
-use crate::render::{
-    VehicleSprite, vehicle_pose_for_construction, vehicle_sprite_pos_at_with_catalog,
-};
+use crate::render::{VehicleSprite, vehicle_sprite_pos_at_with_catalog};
 use crate::simulation::SimClock;
 use std::io::{BufWriter, Write};
 
@@ -191,7 +189,7 @@ fn follow_vehicle(
     let Ok(mut camera) = cameras.single_mut() else {
         return;
     };
-    let pose = vehicle_pose_for_construction(vehicle, clock.tick_alpha, &sim.state);
+    let pose = clock.vehicle_pose(vehicle, &sim.state);
     let position = vehicle_sprite_pos_at_with_catalog(
         vehicle,
         &sim.state.map,
@@ -271,7 +269,10 @@ mod tests {
             ottdmap_extras: None,
         })
         .insert_resource(FollowVehicle(2902))
-        .insert_resource(SimClock { tick_alpha: 0.5 })
+        .insert_resource(SimClock {
+            tick_alpha: 0.5,
+            frozen: false,
+        })
         .init_resource::<CameraVelocity>()
         .init_resource::<CameraFocusRequest>()
         .add_systems(Update, follow_vehicle);
@@ -297,7 +298,7 @@ mod tests {
                 app.update();
                 let sim = app.world().resource::<SimWorld>();
                 let vehicle = &sim.state.vehicles[0];
-                let pose = vehicle_pose_for_construction(vehicle, 0.5, &sim.state);
+                let pose = crate::render::vehicle_pose_for_construction(vehicle, 0.5, &sim.state);
                 let expected = vehicle_sprite_pos_at_with_catalog(
                     vehicle,
                     &sim.state.map,

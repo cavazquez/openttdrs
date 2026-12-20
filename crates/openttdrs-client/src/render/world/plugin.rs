@@ -152,6 +152,13 @@ fn native_map_direct_sprite_source_size(
     sprite.rect.map(|rect| rect.size()).or(image_size)
 }
 
+/// The native blitter emits ceil(size / scale) samples, including a partial
+/// final block. Centre the unscaled quad on that integer pixel footprint so
+/// its last row/column still covers the last sample centre (12 / 8 -> 2).
+fn vehicle_raster_center(source_size: Vec2, scale: f32) -> Vec2 {
+    (source_size / scale).ceil() * scale * 0.5
+}
+
 fn sync_native_map_sprite_position(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     camera_state: Res<MapShotCameraState>,
@@ -174,6 +181,7 @@ fn sync_native_map_sprite_position(
                 &Anchor,
                 Has<crate::render::ViewportSortableSegmentedSource>,
                 Has<crate::render::house_viewport_sort::ViewportSortableSegmentProxy>,
+                Has<crate::render::vehicles::TrainBody>,
             ),
             With<crate::render::MapVisualLayer>,
         >,
@@ -203,8 +211,15 @@ fn sync_native_map_sprite_position(
     let ordinary_rounding =
         native_map_sprite_position_rounding(capture_requested, scale, camera_state.clamped);
     let mut sprites = queries.p1();
-    for (entity, sprite, mut transform, anchor, source, proxy) in &mut sprites {
+    for (entity, sprite, mut transform, anchor, source, proxy, vehicle) in &mut sprites {
         let segmented = source || proxy;
+        // A vehicle is repositioned from the simulation every frame. Apply
+        // UnScaleByZoom to its final top left, after the NFO and bounds offsets.
+        let ordinary_rounding = if vehicle {
+            Some(NativeMapSpritePositionRounding::Ceil)
+        } else {
+            ordinary_rounding
+        };
         // GfxBlitter applies UnScaleByZoom (ceil) after the sprite offset.
         // A draw-band proxy restores its source pose when clipped again;
         // round that final pose, including Out8x, rather than only its spawn.
@@ -215,7 +230,7 @@ fn sync_native_map_sprite_position(
         };
         if !sprite.is_added()
             && !pending.contains(&entity)
-            && !(segmented && transform.is_changed())
+            && !((segmented || vehicle) && transform.is_changed())
         {
             continue;
         }
@@ -234,14 +249,14 @@ fn sync_native_map_sprite_position(
             };
             native_map_sprite_visible_size(&sprite, rect.as_rect())
         } else {
-            if rounding != NativeMapSpritePositionRounding::Floor && !segmented {
+            if rounding != NativeMapSpritePositionRounding::Floor && !segmented && !vehicle {
                 pending.remove(&entity);
                 continue;
             }
             let image_size = images
                 .get(&sprite.image)
                 .map(|image| image.size().as_vec2());
-            let Some(source_size) = (if segmented {
+            let Some(source_size) = (if segmented || vehicle {
                 sprite.rect.map(|rect| rect.size()).or(image_size)
             } else {
                 native_map_direct_sprite_source_size(&sprite, rounding, image_size)
@@ -282,8 +297,13 @@ fn sync_native_map_sprite_position(
         };
         let world_left = camera.x + (screen_left - window_width * 0.5) * scale;
         let world_top = camera.y + (window_height * 0.5 - screen_top) * scale;
-        transform.translation.x = world_left + source_size.x * 0.5;
-        transform.translation.y = world_top - source_size.y * 0.5;
+        let half = if vehicle {
+            vehicle_raster_center(source_size, scale)
+        } else {
+            source_size * 0.5
+        };
+        transform.translation.x = world_left + half.x;
+        transform.translation.y = world_top - half.y;
         pending.remove(&entity);
     }
     // Membership catches expired removal messages and full entity identities
@@ -738,6 +758,17 @@ mod tests {
     fn small_label_scale_matches_out_levels() {
         assert_eq!(super::label_visual_scale(2.0, false), 2.0);
         assert!((super::label_visual_scale(8.0, true) - 5.6).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn iron_ore_wagon_retains_partial_last_row_and_column() {
+        let size = Vec2::new(29., 12.);
+        for (scale, width, height) in [(1., 29., 12.), (2., 15., 6.), (4., 8., 3.), (8., 4., 2.)] {
+            let center = super::vehicle_raster_center(size, scale);
+            assert_eq!(center * (2. / scale), Vec2::new(width, height));
+            let first = center - Vec2::splat(scale * 0.5);
+            assert!(first.cmplt(size * 0.5).all());
+        }
     }
 
     #[test]

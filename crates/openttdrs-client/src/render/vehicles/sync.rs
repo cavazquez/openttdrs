@@ -18,8 +18,8 @@ use super::assets::{
 };
 use super::pose::{
     aircraft_aux_sprite_pos_at, aircraft_aux_sprite_pos_at_offsets, vehicle_insertion_key,
-    vehicle_parent_bounds, vehicle_pose_for_construction, vehicle_source_depth,
-    vehicle_sprite_pos_at_offsets, vehicle_sprite_pos_at_with_catalog,
+    vehicle_parent_bounds, vehicle_source_depth, vehicle_sprite_pos_at_offsets,
+    vehicle_sprite_pos_at_with_catalog,
 };
 use super::spawn::{vehicle_cargo_color, vehicle_cargo_label};
 
@@ -327,7 +327,7 @@ pub(crate) fn update_vehicles(
         let Some(v) = sim.state.vehicles.get(i) else {
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
+        let pose = sim_clock.vehicle_pose(v, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -434,8 +434,7 @@ pub(crate) fn update_vehicles(
                     .core
                     .multi_unit_slots(head.id)
                     .unwrap_or_default();
-                let head_pose =
-                    vehicle_pose_for_construction(head, sim_clock.tick_alpha, &sim.state);
+                let head_pose = sim_clock.vehicle_pose(head, &sim.state);
                 openttdrs_core::train_consist::consist_render_poses_with_map(
                     &sim.state.vehicles,
                     slots,
@@ -626,7 +625,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
+        let pose = sim_clock.vehicle_pose(v, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -686,7 +685,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
+        let pose = sim_clock.vehicle_pose(v, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -763,7 +762,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
+        let pose = sim_clock.vehicle_pose(v, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -802,7 +801,7 @@ pub(crate) fn update_vehicles(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         }
-        let pose = vehicle_pose_for_construction(v, sim_clock.tick_alpha, &sim.state);
+        let pose = sim_clock.vehicle_pose(v, &sim.state);
         if vehicle_is_hidden_from_view(&sim, v, pose) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;

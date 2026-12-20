@@ -32,6 +32,9 @@ use openttdrs_core::prelude::*;
 #[cfg(test)]
 use slope::water_void_effective_height_for_slope;
 
+/// Unidades de coordenada virtual de OpenTTD por píxel a zoom normal.
+pub(crate) const OPENTTD_ZOOM_BASE: i32 = 4;
+
 /// Desplazamiento horizontal por tesela en pantalla (la tesela mide 64 px de ancho).
 pub const ISO_HW: f32 = 32.0;
 /// Desplazamiento vertical por tesela en pantalla (ratio 2:1 isométrico).

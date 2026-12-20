@@ -113,6 +113,7 @@ def launch(
     quick_save=False,
     trace_ui=False,
     language=None,
+    blitter=None,
 ):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENTTDRS_")}
     env.pop("WAYLAND_DISPLAY", None)
@@ -151,6 +152,8 @@ def launch(
             "-g",
             save,
         ]
+        if blitter:
+            command[1:1] = ["-b", blitter]
     else:
         # Normal zoom, native scroll (-1280,7064) in 1/4 pixels on 640x480.
         env.update(

@@ -142,6 +142,12 @@ pub(crate) fn clean_map_capture_requested() -> bool {
     )
 }
 
+/// Keep the live vehicle layer in a HUD-free shot, including its sort order.
+pub(crate) fn static_map_capture_requested() -> bool {
+    clean_map_capture_requested()
+        && std::env::var("OPENTTDRS_MAP_SHOT_CLEAN").as_deref() != Ok("vehicles")
+}
+
 fn clean_map_capture_requested_from(map_capture: bool, clean: Option<&str>) -> bool {
     map_capture
         && clean.is_some_and(|value| {

@@ -18,7 +18,7 @@ use super::{
     push_object_water_ground_with_action5, sloped_or_flat_image, spawn_ground_sprite,
 };
 use crate::iso::{
-    RoadStopSeqGfx, full_tile_sprite_pos, ground_draw_z, overlay_pos, remap_tile_offset,
+    RoadStopSeqGfx, ground_draw_z, ground_tile_pos_half, overlay_pos, remap_tile_offset,
     road_stop_build_sprite_center, slope_sprite_offset, tile_layout_child_offset,
     tile_layout_orphan_ground_center, wang_hash,
 };
@@ -1649,11 +1649,12 @@ pub(crate) fn spawn_industry_tile_with_world(
             chunk,
             WaterTile::ANIMATED,
             assets.water.sprite(),
-            Transform::from_translation(full_tile_sprite_pos(
+            Transform::from_translation(ground_tile_pos_half(
                 ctx.tx_i32(),
                 ctx.ty_i32(),
                 base_z,
                 FLAT_WATER_LAYER_FRAC,
+                crate::iso::TILE_HALF_H,
             )),
         ));
     } else if !custom_industry_layout
@@ -1938,13 +1939,16 @@ pub(crate) fn spawn_industry_tile_with_world(
             };
             // `DrawGroundSprite` no recibe `TO_INDUSTRIES`; el suelo debe
             // permanecer opaco aun cuando el edificio esté transparente.
-            let pos_g = overlay_at(s.ground_xrel, s.ground_yrel, s.ground_w, s.ground_h, 0.45);
+            let mut pos_g = overlay_at(s.ground_xrel, s.ground_yrel, s.ground_w, s.ground_h, 0.45);
             let entity_id = if let Some(parent) = foundation.child_parent {
                 // `DrawGroundSprite` ocurre después de `DrawFoundation`.
                 // El viewport nativo lo suma como `AddChildSpriteScreen`
                 // al último muro del cimiento, no como un parent nuevo.
                 spawn_foundation_child_sprite_at(commands, sprite, ctx, pos_g, map_width, parent)
             } else {
+                // Ground cannot take a sortable slot. Adjacent vehicles can
+                // move the building to an earlier slot than its own base.
+                pos_g.z = ground_draw_z(ctx.tx_i32(), ctx.ty_i32(), 0.45);
                 commands
                     .spawn((
                         MapVisualLayer,

@@ -1393,6 +1393,14 @@ pub(crate) fn ordl_and_vehs_records_with_cargo(
 
         if is_train {
             let (track, direction, x_pos, y_pos) = train_position_for_wire(state, v);
+            let (base, dz) = crate::train_movement::train_surface_height(
+                &state.map,
+                v.pos,
+                v.train_span_offset,
+                f32::from(u8::try_from(x_pos.rem_euclid(TILE_SIZE)).unwrap_or_default()),
+                f32::from(u8::try_from(y_pos.rem_euclid(TILE_SIZE)).unwrap_or_default()),
+            );
+            let z_pos = i32::from(base) * i32::from(crate::TILE_PIXEL_HEIGHT) + i32::from(dz);
             let train_runtime = train_wire_for(v, track);
             let engine_type = openttd_train_engine_type(v);
             let subtype = train_subtype_for(v);
@@ -1408,6 +1416,7 @@ pub(crate) fn ordl_and_vehs_records_with_cargo(
                 &CommonWire {
                     x_pos,
                     y_pos,
+                    z_pos,
                     ..common_wire_for(
                         v,
                         state.tick.get(),

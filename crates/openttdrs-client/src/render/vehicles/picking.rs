@@ -16,9 +16,13 @@ struct VehiclePickBounds {
 impl VehiclePickBounds {
     fn from_sprite(center: Vec2, size: Vec2) -> Self {
         let half = size * 0.5;
+        // VehicleSpriteSeq::GetBounds uses an inclusive last quarter-pixel.
+        // Vehicle::UpdateBoundingBoxCoordinates then extends only right
+        // and bottom by 2 * ZOOM_BASE. Positive Y points up in Bevy.
+        const END: f32 = 2.0 - 0.25;
         Self {
-            min: center - half,
-            max: center + half,
+            min: center - half - Vec2::Y * END,
+            max: center + half + Vec2::X * END,
         }
     }
 
@@ -36,8 +40,11 @@ impl VehiclePickBounds {
             && point.y <= self.max.y
     }
 
-    fn center(self) -> Vec2 {
-        (self.min + self.max) * 0.5
+    fn click_distance(self, point: Vec2) -> f32 {
+        // CheckClickOnVehicle rounds the centre down in native coordinates.
+        let center = (self.min + self.max) * 0.5;
+        let native_center = Vec2::new((center.x * 4.0).floor(), (center.y * 4.0).ceil()) * 0.25;
+        (native_center - point).abs().max_element()
     }
 }
 
@@ -86,20 +93,13 @@ fn vehicle_is_hidden_from_view(
     openttdrs_core::vehicle_hidden_from_view(&sim.state.map, v, pose.pos, pose.progress)
 }
 
-/// Vehículo visible bajo el cursor (prioriza el sprite más cercano).
-#[must_use]
+/// Tests with and without a sprite cache use the same geometry as map clicks.
+#[cfg(test)]
 pub(crate) fn pick_vehicle_id_at_world(world_pos: Vec2, sim: &SimWorld) -> Option<u32> {
-    pick_vehicle_id_at_world_with_assets(world_pos, sim, None, None, None)
+    pick_vehicle_id_at_world_with_assets(world_pos, sim, None, None, None, None)
 }
 
-/// Hit-test que comparte la capa runtime con el renderer del mapa.
-///
-/// El sistema de input puede ejecutarse antes de que `update_vehicles` haya
-/// escrito sus transforms del frame. Resolver aquí la primera capa evita que
-/// un Action2/SpriteStack desplazado sea seleccionable sólo en su posición
-/// vanilla; los argumentos opcionales conservan el contrato de los tests y
-/// arneses que no instalan recursos gráficos.
-#[must_use]
+#[cfg(test)]
 pub(crate) fn pick_vehicle_id_at_world_with_newgrf(
     world_pos: Vec2,
     sim: &SimWorld,
@@ -107,12 +107,23 @@ pub(crate) fn pick_vehicle_id_at_world_with_newgrf(
     cache: &mut NewGrfTrainSpriteCache,
     images: &mut Assets<Image>,
 ) -> Option<u32> {
-    pick_vehicle_id_at_world_with_assets(world_pos, sim, Some(trucks), Some(cache), Some(images))
+    pick_vehicle_id_at_world_with_assets(
+        world_pos,
+        sim,
+        None,
+        Some(trucks),
+        Some(cache),
+        Some(images),
+    )
 }
 
-fn pick_vehicle_id_at_world_with_assets(
+/// Use the same pose and sprite layers as update_vehicles. Input can run
+/// before the transforms for this frame have been written by the renderer.
+#[must_use]
+pub(crate) fn pick_vehicle_id_at_world_with_assets(
     world_pos: Vec2,
     sim: &SimWorld,
+    clock: Option<&crate::simulation::SimClock>,
     trucks: Option<&TruckHandles>,
     cache: Option<&mut NewGrfTrainSpriteCache>,
     images: Option<&mut Assets<Image>>,
@@ -121,7 +132,10 @@ fn pick_vehicle_id_at_world_with_assets(
     let mut images = images;
     let mut closest = None;
     for v in &sim.state.vehicles {
-        let pose = extrapolate_vehicle_pose(v, 0.0);
+        let pose = clock.map_or_else(
+            || extrapolate_vehicle_pose(v, 0.0),
+            |c| c.vehicle_pose(v, &sim.state),
+        );
         if vehicle_is_hidden_from_view(sim, v, pose) {
             continue;
         }
@@ -159,10 +173,26 @@ fn pick_vehicle_id_at_world_with_assets(
         if !bounds.contains(world_pos) {
             continue;
         }
-        let distance_sq = bounds.center().distance_squared(world_pos);
-        if closest.is_none_or(|(closest_distance, _)| distance_sq < closest_distance) {
-            closest = Some((distance_sq, v.id));
+        let distance = bounds.click_distance(world_pos);
+        if closest.is_none_or(|(closest_distance, _)| distance < closest_distance) {
+            closest = Some((distance, v.id));
         }
     }
     closest.map(|(_, id)| id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_click_bounds_extend_only_the_last_column_and_row() {
+        let b = VehiclePickBounds::from_sprite(Vec2::ZERO, Vec2::new(20., 12.));
+        assert!(b.contains(Vec2::new(11.75, -7.75)));
+        assert!(!b.contains(Vec2::new(12., 0.)));
+        assert!(!b.contains(Vec2::new(0., -8.)));
+        assert!(!b.contains(Vec2::new(-10.25, 0.)));
+        assert!(!b.contains(Vec2::new(0., 6.25)));
+        assert_eq!(b.click_distance(Vec2::new(3.75, 3.25)), 4.0);
+    }
 }

@@ -163,12 +163,13 @@ pub fn partial_pixel_z(sub_x: f32, sub_y: f32, tileh: u8) -> u8 {
         11 if x < y => (TILE_HEIGHT_SUB - ((1 + y - x) >> 1)) as u8,
         11 => TILE_HEIGHT_SUB as u8,
         12 => ((TILE_SIZE_SUB - x) >> 1) as u8,
-        13 if y < x => (TILE_HEIGHT_SUB - ((x - y) >> 1)) as u8,
-        13 => TILE_HEIGHT_SUB as u8,
-        14 if x + y >= TILE_SIZE_SUB => {
+        // ENW (13) desciende al sur. SEN (14) desciende al oeste.
+        13 if x + y >= TILE_SIZE_SUB => {
             (TILE_HEIGHT_SUB - ((1 + x + y - TILE_SIZE_SUB) >> 1)) as u8
         }
-        14 => TILE_HEIGHT_SUB as u8,
+        13 => TILE_HEIGHT_SUB as u8,
+        14 if y < x => (TILE_HEIGHT_SUB - ((x - y) >> 1)) as u8,
+        14 | 15 => TILE_HEIGHT_SUB as u8,
         // `SLOPE_STEEP_S`, `W`, `N`, `E`, respectivamente.
         0x17 => ((1 + x + y) >> 1) as u8,
         0x1B => ((TILE_SIZE_SUB + x - y) >> 1) as u8,
@@ -391,8 +392,8 @@ mod tests {
         // Las otras tres variantes son rotaciones, no la misma fórmula
         // aplicada a los ejes intercambiados.
         const SLOPE_NWS: u8 = 0x0B;
-        const SLOPE_SEN: u8 = 0x0D;
-        const SLOPE_ENW: u8 = 0x0E;
+        const SLOPE_SEN: u8 = 0x02 | 0x04 | 0x08;
+        const SLOPE_ENW: u8 = 0x04 | 0x08 | 0x01;
 
         assert_eq!(partial_pixel_z(0.0, 0.0, SLOPE_WSE), 0);
         assert_eq!(partial_pixel_z(8.0, 15.0, SLOPE_WSE), 8);
@@ -400,6 +401,9 @@ mod tests {
         assert_eq!(partial_pixel_z(8.0, 0.0, SLOPE_NWS), 8);
         assert_eq!(partial_pixel_z(15.0, 8.0, SLOPE_SEN), 5);
         assert_eq!(partial_pixel_z(15.0, 8.0, SLOPE_ENW), 4);
+        assert_eq!(partial_pixel_z(7.0, 15.0, SLOPE_SEN), 8);
+        assert_eq!(partial_pixel_z(7.0, 15.0, SLOPE_ENW), 5);
+        assert_eq!(partial_pixel_z(0.0, 0.0, 15), 8);
     }
 
     #[test]

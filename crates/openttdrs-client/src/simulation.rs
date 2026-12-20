@@ -23,6 +23,20 @@ pub(crate) const SIM_TICK_HZ: f64 = SIM_TICKS_PER_SECOND;
 #[derive(Resource, Default)]
 pub(crate) struct SimClock {
     pub(crate) tick_alpha: f32,
+    pub(crate) frozen: bool,
+}
+
+impl SimClock {
+    pub(crate) fn vehicle_pose(
+        &self,
+        v: &openttdrs_core::Vehicle,
+        state: &openttdrs_core::GameState,
+    ) -> openttdrs_core::VehiclePose {
+        if self.frozen && v.kind == openttdrs_core::VehicleKind::Train {
+            return openttdrs_core::VehiclePose::at_tick(v);
+        }
+        crate::render::vehicle_pose_for_construction(v, self.tick_alpha, state)
+    }
 }
 
 /// Impide cualquier tick autoritativo durante una captura visual.
@@ -239,12 +253,12 @@ pub(crate) fn sync_tick_alpha(
     capture_freeze: Option<Res<VisualCaptureFreeze>>,
     mut sim_clock: ResMut<SimClock>,
 ) {
-    sim_clock.tick_alpha =
-        if sim_is_paused(&run_state) || capture_freeze.is_some_and(|freeze| freeze.0) {
-            0.0
-        } else {
-            fixed_time.overstep_fraction()
-        };
+    sim_clock.frozen = sim_is_paused(&run_state) || capture_freeze.is_some_and(|freeze| freeze.0);
+    sim_clock.tick_alpha = if sim_clock.frozen {
+        0.0
+    } else {
+        fixed_time.overstep_fraction()
+    };
 }
 
 #[cfg(test)]

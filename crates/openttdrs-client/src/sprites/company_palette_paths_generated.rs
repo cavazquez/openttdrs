@@ -1,6 +1,6 @@
 // Generado por scripts/gen_company_palette_paths.py — NO EDITAR A MANO.
 
-pub static COMPANY_PALETTE_STATIC_PATHS: [&str; 245] = [
+pub static COMPANY_PALETTE_STATIC_PATHS: [&str; 253] = [
     "airport_airfield_hangar_front.png",
     "airport_airfield_hangar_rear.png",
     "airport_airfield_terminal_c_build.png",
@@ -238,6 +238,14 @@ pub static COMPANY_PALETTE_STATIC_PATHS: [&str; 245] = [
     "vehicle_wagon_goods_n.png",
     "vehicle_wagon_goods_ne.png",
     "vehicle_wagon_goods_se.png",
+    "vehicle_wagon_iron_ore_e.png",
+    "vehicle_wagon_iron_ore_loaded_e.png",
+    "vehicle_wagon_iron_ore_loaded_n.png",
+    "vehicle_wagon_iron_ore_loaded_ne.png",
+    "vehicle_wagon_iron_ore_loaded_se.png",
+    "vehicle_wagon_iron_ore_n.png",
+    "vehicle_wagon_iron_ore_ne.png",
+    "vehicle_wagon_iron_ore_se.png",
     "vehicle_wagon_mail_e.png",
     "vehicle_wagon_mail_n.png",
     "vehicle_wagon_mail_ne.png",

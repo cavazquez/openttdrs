@@ -296,6 +296,32 @@ GFX_SETS: tuple[tuple[str, tuple[tuple[int, str], ...]], ...] = (
             (2784, "vehicle_wagon_coal_loaded_se.png"),
         ),
     ),
+    (
+        "TRAIN_WAGON_IRON_ORE_LAYERS",
+        (
+            (2773, "vehicle_wagon_iron_ore_n.png"),
+            (2774, "vehicle_wagon_iron_ore_ne.png"),
+            (2775, "vehicle_wagon_iron_ore_e.png"),
+            (2776, "vehicle_wagon_iron_ore_se.png"),
+            (2773, "vehicle_wagon_iron_ore_n.png"),
+            (2774, "vehicle_wagon_iron_ore_ne.png"),
+            (2775, "vehicle_wagon_iron_ore_e.png"),
+            (2776, "vehicle_wagon_iron_ore_se.png"),
+        ),
+    ),
+    (
+        "TRAIN_WAGON_IRON_ORE_LOADED_LAYERS",
+        (
+            (2797, "vehicle_wagon_iron_ore_loaded_n.png"),
+            (2798, "vehicle_wagon_iron_ore_loaded_ne.png"),
+            (2799, "vehicle_wagon_iron_ore_loaded_e.png"),
+            (2800, "vehicle_wagon_iron_ore_loaded_se.png"),
+            (2797, "vehicle_wagon_iron_ore_loaded_n.png"),
+            (2798, "vehicle_wagon_iron_ore_loaded_ne.png"),
+            (2799, "vehicle_wagon_iron_ore_loaded_e.png"),
+            (2800, "vehicle_wagon_iron_ore_loaded_se.png"),
+        ),
+    ),
 )
 
 AUX_GFX_SETS: tuple[tuple[str, tuple[tuple[int, str], ...]], ...] = (

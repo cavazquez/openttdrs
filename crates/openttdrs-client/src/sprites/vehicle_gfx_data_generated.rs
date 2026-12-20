@@ -412,6 +412,44 @@ pub const TRAIN_WAGON_COAL_LOADED_LAYERS: [VehicleLayerGfx; 8] = [
     VehicleLayerGfx { w: 20.0, h: 14.0, x_offs: -6.0, y_offs: -7.0, path: "assets/opengfx/tiles/vehicle_wagon_coal_loaded_se.png" },
 ];
 
+pub const TRAIN_WAGON_IRON_ORE_LAYERS: [VehicleLayerGfx; 8] = [
+    // N (sprite 2773)
+    VehicleLayerGfx { w: 8.0, h: 20.0, x_offs: -3.0, y_offs: -10.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_n.png" },
+    // NE (sprite 2774)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -14.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_ne.png" },
+    // E (sprite 2775)
+    VehicleLayerGfx { w: 29.0, h: 12.0, x_offs: -16.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_e.png" },
+    // SE (sprite 2776)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -6.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_se.png" },
+    // S (sprite 2773)
+    VehicleLayerGfx { w: 8.0, h: 20.0, x_offs: -3.0, y_offs: -10.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_n.png" },
+    // SW (sprite 2774)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -14.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_ne.png" },
+    // W (sprite 2775)
+    VehicleLayerGfx { w: 29.0, h: 12.0, x_offs: -16.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_e.png" },
+    // NW (sprite 2776)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -6.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_se.png" },
+];
+
+pub const TRAIN_WAGON_IRON_ORE_LOADED_LAYERS: [VehicleLayerGfx; 8] = [
+    // N (sprite 2797)
+    VehicleLayerGfx { w: 8.0, h: 20.0, x_offs: -3.0, y_offs: -10.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_n.png" },
+    // NE (sprite 2798)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -14.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_ne.png" },
+    // E (sprite 2799)
+    VehicleLayerGfx { w: 29.0, h: 12.0, x_offs: -16.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_e.png" },
+    // SE (sprite 2800)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -6.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_se.png" },
+    // S (sprite 2797)
+    VehicleLayerGfx { w: 8.0, h: 20.0, x_offs: -3.0, y_offs: -10.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_n.png" },
+    // SW (sprite 2798)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -14.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_ne.png" },
+    // W (sprite 2799)
+    VehicleLayerGfx { w: 29.0, h: 12.0, x_offs: -16.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_e.png" },
+    // NW (sprite 2800)
+    VehicleLayerGfx { w: 20.0, h: 15.0, x_offs: -6.0, y_offs: -8.0, path: "assets/opengfx/tiles/vehicle_wagon_iron_ore_loaded_se.png" },
+];
+
 pub const AIRCRAFT_ROTOR_LAYERS: [VehicleLayerGfx; 4] = [
     // frame 0 (sprite 3901)
     VehicleLayerGfx { w: 22.0, h: 10.0, x_offs: -10.0, y_offs: -3.0, path: "assets/opengfx/tiles/vehicle_aircraft_rotor_stopped.png" },

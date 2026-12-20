@@ -29,8 +29,9 @@ use vehicle_gfx::{
     SHIP_VEHICLE_LAYERS_FERRY, SHIP_VEHICLE_LAYERS_OIL, TRAIN_VEHICLE_LAYERS,
     TRAIN_VEHICLE_LAYERS_T0, TRAIN_VEHICLE_LAYERS_T1, TRAIN_VEHICLE_LAYERS_TDIESEL,
     TRAIN_VEHICLE_LAYERS_TELECTRIC, TRAIN_WAGON_COAL_LAYERS, TRAIN_WAGON_COAL_LOADED_LAYERS,
-    TRAIN_WAGON_GOODS_LAYERS, TRAIN_WAGON_MAIL_LAYERS, TRAIN_WAGON_PASSENGER_LAYERS,
-    TRUCK_VEHICLE_LAYERS, TRUCK_VEHICLE_LAYERS_LOADED,
+    TRAIN_WAGON_GOODS_LAYERS, TRAIN_WAGON_IRON_ORE_LAYERS, TRAIN_WAGON_IRON_ORE_LOADED_LAYERS,
+    TRAIN_WAGON_MAIL_LAYERS, TRAIN_WAGON_PASSENGER_LAYERS, TRUCK_VEHICLE_LAYERS,
+    TRUCK_VEHICLE_LAYERS_LOADED,
 };
 
 /// Una entrada de la secuencia visual que devuelve `GetCustomVehicleSprite`.
@@ -48,10 +49,31 @@ pub(crate) struct NewGrfVehicleLayer {
 
 pub(crate) use vehicle_gfx::{AIRCRAFT_ROTOR_LAYERS, VehicleLayerGfx};
 
-const TRAIN_GROUP_COUNT: usize = 10;
 const TRAIN_GROUP_COAL_LOADED: usize = 9;
+const TRAIN_GROUP_IRON_ORE: usize = 10;
+const TRAIN_GROUP_IRON_ORE_LOADED: usize = 11;
+const TRAIN_GROUP_COUNT: usize = 12;
 
 fn train_group_for_engine(engine: &EngineDef, v: &Vehicle) -> usize {
+    // The simulation has a generic goods wagon for several imported units.
+    // Keep its economics and resolve the actual vanilla sprite from VEHS.
+    if engine.newgrf_grfid == 0 && v.is_wagon_unit() {
+        let loaded = v.capacity > 0 && v.cargo >= v.capacity / 2;
+        match v.native_engine_type {
+            Some(27) => return 5, // Passenger Carriage
+            Some(28) => return 6, // Mail Van
+            Some(29) => return if loaded { TRAIN_GROUP_COAL_LOADED } else { 8 },
+            Some(32) => return 7, // Goods Van
+            Some(35) => {
+                return if loaded {
+                    TRAIN_GROUP_IRON_ORE_LOADED
+                } else {
+                    TRAIN_GROUP_IRON_ORE
+                };
+            }
+            _ => {}
+        }
+    }
     if engine.kind == VehicleKind::Train
         && engine.cargo == Some(openttdrs_core::CargoType::Coal)
         && v.capacity > 0
@@ -60,7 +82,7 @@ fn train_group_for_engine(engine: &EngineDef, v: &Vehicle) -> usize {
         TRAIN_GROUP_COAL_LOADED
     } else {
         usize::from(openttdrs_core::train_sprite_group(engine.train_image_index))
-            .min(TRAIN_GROUP_COUNT - 2)
+            .min(TRAIN_GROUP_COAL_LOADED - 1)
     }
 }
 
@@ -134,7 +156,10 @@ fn train_layers_for_engine(
         6 => &TRAIN_WAGON_MAIL_LAYERS,
         7 => &TRAIN_WAGON_GOODS_LAYERS,
         8 => &TRAIN_WAGON_COAL_LAYERS,
-        _ => &TRAIN_WAGON_COAL_LOADED_LAYERS,
+        TRAIN_GROUP_COAL_LOADED => &TRAIN_WAGON_COAL_LOADED_LAYERS,
+        TRAIN_GROUP_IRON_ORE => &TRAIN_WAGON_IRON_ORE_LAYERS,
+        TRAIN_GROUP_IRON_ORE_LOADED => &TRAIN_WAGON_IRON_ORE_LOADED_LAYERS,
+        _ => &TRAIN_WAGON_GOODS_LAYERS,
     }
 }
 
@@ -976,6 +1001,8 @@ impl TruckHandles {
                 load_set(asset_server, &TRAIN_WAGON_GOODS_LAYERS),
                 load_set(asset_server, &TRAIN_WAGON_COAL_LAYERS),
                 load_set(asset_server, &TRAIN_WAGON_COAL_LOADED_LAYERS),
+                load_set(asset_server, &TRAIN_WAGON_IRON_ORE_LAYERS),
+                load_set(asset_server, &TRAIN_WAGON_IRON_ORE_LOADED_LAYERS),
             ],
         }
     }
@@ -1028,8 +1055,8 @@ impl TruckHandles {
     }
 
     pub(crate) fn train_preview(&self, image_index: u8, dir: usize) -> Handle<Image> {
-        let group =
-            usize::from(openttdrs_core::train_sprite_group(image_index)).min(TRAIN_GROUP_COUNT - 2);
+        let group = usize::from(openttdrs_core::train_sprite_group(image_index))
+            .min(TRAIN_GROUP_COAL_LOADED - 1);
         self.train_groups[group][dir.min(7)].clone()
     }
 
@@ -1400,6 +1427,50 @@ mod tests {
                 .path,
             TRAIN_VEHICLE_LAYERS_TELECTRIC[openttdrs_core::DIR_E as usize].path
         );
+    }
+
+    #[test]
+    fn imported_wagons_keep_type_and_load_even_with_generic_goods_physics() {
+        let mut engine = openttdrs_core::engine_by_id(openttdrs_core::ENGINE_WAGON_GOODS)
+            .unwrap()
+            .clone();
+        let mut wagon = Vehicle::new(
+            1697,
+            VehicleKind::Train,
+            TileCoord::new(182, 28),
+            TileCoord::new(179, 32),
+        );
+        wagon.engine_id = Some(engine.id);
+        wagon.prev_unit = Some(1696);
+        wagon.capacity = 30;
+        for (id, load, expected) in [
+            (27, 0, "passenger"),
+            (28, 12, "mail"),
+            (29, 14, "coal"),
+            (29, 15, "coal_loaded"),
+            (32, 14, "goods"),
+            (35, 14, "iron_ore"),
+            (35, 15, "iron_ore_loaded"),
+            (35, 30, "iron_ore_loaded"),
+        ] {
+            wagon.native_engine_type = Some(id);
+            wagon.cargo = load;
+            let layers = train_layers_for_engine(&engine, &wagon);
+            for (dir, name) in ["n", "ne", "e", "se", "n", "ne", "e", "se"]
+                .iter()
+                .enumerate()
+            {
+                assert!(
+                    layers[dir]
+                        .path
+                        .ends_with(&format!("vehicle_wagon_{expected}_{name}.png")),
+                    "{}",
+                    layers[dir].path
+                );
+            }
+        }
+        engine.newgrf_grfid = 1;
+        assert_eq!(train_group_for_engine(&engine, &wagon), 7);
     }
 
     #[test]
